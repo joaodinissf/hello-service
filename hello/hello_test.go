@@ -10,38 +10,38 @@ import (
 	"testing"
 )
 
-func TestReverseFlag(t *testing.T) {
-	out, err := exec.Command("go", "run", ".", "-r", "Drive").CombinedOutput()
-	if err != nil {
-		t.Fatalf("go run . -r Drive: %v\n%s", err, out)
-	}
-	got := strings.TrimSpace(string(out))
-	want := "olleH, evirD!"
-	if got != want {
-		t.Errorf("go run . -r Drive == %q, want %q", got, want)
+func TestGreeting(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"reverse", []string{"-r", "Drive"}, "olleH, evirD!"},
+		{"upper", []string{"-u", "Drive"}, "HELLO, DRIVE!"},
+		{"upper reverse", []string{"-u", "-r", "Drive"}, "OLLEH, EVIRD!"},
+		{"multi-byte", []string{"Zoë"}, "Hello, Zoë!"},
+		{"multi-byte reverse", []string{"-r", "Zoë"}, "olleH, ëoZ!"},
+		{"multi-byte upper reverse", []string{"-u", "-r", "Zoë"}, "OLLEH, ËOZ!"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			out, err := exec.Command("go", append([]string{"run", "."}, c.args...)...).CombinedOutput()
+			if err != nil {
+				t.Fatalf("go run . %s: %v\n%s", strings.Join(c.args, " "), err, out)
+			}
+			got := strings.TrimSpace(string(out))
+			if got != c.want {
+				t.Errorf("go run . %s == %q, want %q", strings.Join(c.args, " "), got, c.want)
+			}
+		})
 	}
 }
 
-func TestUpperFlag(t *testing.T) {
-	out, err := exec.Command("go", "run", ".", "-u", "Drive").CombinedOutput()
-	if err != nil {
-		t.Fatalf("go run . -u Drive: %v\n%s", err, out)
+func TestEmptyName(t *testing.T) {
+	out, err := exec.Command("go", "run", ".", "").CombinedOutput()
+	if err == nil {
+		t.Fatalf("go run . \"\" succeeded, want error\n%s", out)
 	}
-	got := strings.TrimSpace(string(out))
-	want := "HELLO, DRIVE!"
-	if got != want {
-		t.Errorf("go run . -u Drive == %q, want %q", got, want)
-	}
-}
-
-func TestUpperReverseFlag(t *testing.T) {
-	out, err := exec.Command("go", "run", ".", "-u", "-r", "Drive").CombinedOutput()
-	if err != nil {
-		t.Fatalf("go run . -u -r Drive: %v\n%s", err, out)
-	}
-	got := strings.TrimSpace(string(out))
-	want := "OLLEH, EVIRD!"
-	if got != want {
-		t.Errorf("go run . -u -r Drive == %q, want %q", got, want)
+	if got := strings.TrimSpace(string(out)); !strings.Contains(got, `invalid name ""`) {
+		t.Errorf("go run . \"\" == %q, want error containing %q", got, `invalid name ""`)
 	}
 }
