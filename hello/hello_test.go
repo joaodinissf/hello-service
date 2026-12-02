@@ -5,10 +5,35 @@
 package main
 
 import (
+	"errors"
+	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
+
+// helloBin is the path to a hello binary built once for tests that need to
+// observe the program's exit code (go run masks it as exit status 1).
+var helloBin string
+
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "hello-test")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	helloBin = filepath.Join(dir, "hello")
+	if out, err := exec.Command("go", "build", "-o", helloBin, ".").CombinedOutput(); err != nil {
+		fmt.Fprintf(os.Stderr, "go build: %v\n%s", err, out)
+		os.RemoveAll(dir)
+		os.Exit(1)
+	}
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
+}
 
 func TestGreeting(t *testing.T) {
 	for _, c := range []struct {
@@ -25,6 +50,7 @@ func TestGreeting(t *testing.T) {
 		{"several upper", []string{"-u", "ann", "bob"}, "HELLO, ANN!\nHELLO, BOB!"},
 		{"several reverse", []string{"-r", "ann", "bob"}, "olleH, nna!\nolleH, bob!"},
 		{"several upper reverse", []string{"-u", "-r", "ann", "bob"}, "OLLEH, NNA!\nOLLEH, BOB!"},
+		{"count", []string{"-n", "3", "ann"}, "Hello, ann!\nHello, ann!\nHello, ann!"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			out, err := exec.Command("go", append([]string{"run", "."}, c.args...)...).CombinedOutput()
@@ -66,5 +92,30 @@ func TestEmptyGreeting(t *testing.T) {
 	}
 	if got := strings.TrimSpace(string(out)); !strings.Contains(got, `invalid greeting ""`) {
 		t.Errorf("go run . -g \"\" world == %q, want error containing %q", got, `invalid greeting ""`)
+	}
+}
+
+func TestInvalidCount(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		args []string
+	}{
+		{"zero", []string{"-n", "0", "ann"}},
+		{"negative", []string{"-n", "-1", "ann"}},
+		{"not a number", []string{"-n", "x", "ann"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			out, err := exec.Command(helloBin, c.args...).CombinedOutput()
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) {
+				t.Fatalf("hello %s: got %v, want exit error\n%s", strings.Join(c.args, " "), err, out)
+			}
+			if exit.ExitCode() != 2 {
+				t.Errorf("hello %s: exit code %d, want 2\n%s", strings.Join(c.args, " "), exit.ExitCode(), out)
+			}
+			if got := string(out); !strings.Contains(got, "usage: hello") {
+				t.Errorf("hello %s == %q, want usage", strings.Join(c.args, " "), got)
+			}
+		})
 	}
 }

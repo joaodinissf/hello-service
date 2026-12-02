@@ -14,6 +14,9 @@
 //	-g greeting
 //		Greet with the given greeting, instead of "Hello".
 //
+//	-n count
+//		Print the greeting `count` times. The default is 1.
+//
 //	-r
 //		Greet in reverse.
 //
@@ -43,6 +46,7 @@ func usage() {
 
 var (
 	greeting    = flag.String("g", "Hello", "Greet with `greeting`")
+	countFlag   = flag.Int("n", 1, "Print the greeting `count` times")
 	reverseFlag = flag.Bool("r", false, "Greet in reverse")
 	upperFlag   = flag.Bool("u", false, "Greet in upper case")
 )
@@ -70,6 +74,11 @@ func main() {
 	if greet == "" { // hello -g '' is an error
 		log.Fatalf("invalid greeting %q", greet)
 	}
+	count := *countFlag
+	if count < 1 { // hello -n 0 is an error
+		log.Printf("invalid count %d", count)
+		usage()
+	}
 
 	// Run actual logic.
 	if *reverseFlag {
@@ -85,6 +94,8 @@ func main() {
 		if *upperFlag {
 			name = strings.ToUpper(name)
 		}
-		fmt.Printf("%s, %s!\n", greet, name)
+		for i := 0; i < count; i++ {
+			fmt.Printf("%s, %s!\n", greet, name)
+		}
 	}
 }
