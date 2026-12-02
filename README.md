@@ -39,6 +39,19 @@ Hello, ann!
 
 A count below 1, or one that is not a number, is an error.
 
+### `-max`
+
+Greet at most `count` names, in the order given. By default, all names
+are greeted.
+
+```console
+$ go run . -max 2 ann bob cat
+Hello, ann!
+Hello, bob!
+```
+
+`-max 0` greets no names. A negative count is an error.
+
 ### `-r`
 
 Greet in reverse: the greeting and the name are each reversed.

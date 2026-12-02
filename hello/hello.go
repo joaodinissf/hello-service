@@ -17,6 +17,9 @@
 //	-n count
 //		Print the greeting `count` times. The default is 1.
 //
+//	-max count
+//		Greet at most `count` names. By default, all names are greeted.
+//
 //	-r
 //		Greet in reverse.
 //
@@ -47,6 +50,7 @@ func usage() {
 var (
 	greeting    = flag.String("g", "Hello", "Greet with `greeting`")
 	countFlag   = flag.Int("n", 1, "Print the greeting `count` times")
+	maxFlag     = flag.Int("max", 0, "Greet at most `count` names")
 	reverseFlag = flag.Bool("r", false, "Greet in reverse")
 	upperFlag   = flag.Bool("u", false, "Greet in upper case")
 )
@@ -78,6 +82,22 @@ func main() {
 	if count < 1 { // hello -n 0 is an error
 		log.Printf("invalid count %d", count)
 		usage()
+	}
+	max := *maxFlag
+	maxSet := false
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "max" {
+			maxSet = true
+		}
+	})
+	if maxSet {
+		if max < 0 { // hello -max -1 is an error
+			log.Printf("invalid max %d", max)
+			usage()
+		}
+		if len(names) > max {
+			names = names[:max]
+		}
 	}
 
 	// Run actual logic.

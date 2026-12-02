@@ -51,6 +51,10 @@ func TestGreeting(t *testing.T) {
 		{"several reverse", []string{"-r", "ann", "bob"}, "olleH, nna!\nolleH, bob!"},
 		{"several upper reverse", []string{"-u", "-r", "ann", "bob"}, "OLLEH, NNA!\nOLLEH, BOB!"},
 		{"count", []string{"-n", "3", "ann"}, "Hello, ann!\nHello, ann!\nHello, ann!"},
+		{"max", []string{"-max", "2", "ann", "bob", "cat"}, "Hello, ann!\nHello, bob!"},
+		{"max above number of names", []string{"-max", "3", "ann", "bob"}, "Hello, ann!\nHello, bob!"},
+		{"max zero", []string{"-max", "0", "ann", "bob"}, ""},
+		{"max with other flags", []string{"-max", "1", "-u", "ann", "bob"}, "HELLO, ANN!"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			out, err := exec.Command("go", append([]string{"run", "."}, c.args...)...).CombinedOutput()
@@ -103,6 +107,30 @@ func TestInvalidCount(t *testing.T) {
 		{"zero", []string{"-n", "0", "ann"}},
 		{"negative", []string{"-n", "-1", "ann"}},
 		{"not a number", []string{"-n", "x", "ann"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			out, err := exec.Command(helloBin, c.args...).CombinedOutput()
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) {
+				t.Fatalf("hello %s: got %v, want exit error\n%s", strings.Join(c.args, " "), err, out)
+			}
+			if exit.ExitCode() != 2 {
+				t.Errorf("hello %s: exit code %d, want 2\n%s", strings.Join(c.args, " "), exit.ExitCode(), out)
+			}
+			if got := string(out); !strings.Contains(got, "usage: hello") {
+				t.Errorf("hello %s == %q, want usage", strings.Join(c.args, " "), got)
+			}
+		})
+	}
+}
+
+func TestInvalidMax(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		args []string
+	}{
+		{"negative", []string{"-max", "-1", "ann"}},
+		{"not a number", []string{"-max", "x", "ann"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			out, err := exec.Command(helloBin, c.args...).CombinedOutput()
