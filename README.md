@@ -13,8 +13,9 @@ cd hello && go vet ./... && go test ./...
 
 ## Names
 
-Every name given is greeted, one line each, in the order given. With no
-name, it greets the world as before. The flags apply to every name.
+Every name given is greeted, one line each, in the order given (or in
+alphabetical order with `-s`). With no name, it greets the world as before.
+The flags apply to every name.
 
 ```console
 $ go run . -u ann bob
@@ -59,6 +60,19 @@ Greet in reverse: the greeting and the name are each reversed.
 ```console
 $ go run . -r Drive
 olleH, evirD!
+```
+
+### `-s`
+
+Greet the names in alphabetical order instead of the order given. The sorting
+applies after `-max`, so `-max` still selects the first names given and `-s`
+orders the names that are greeted.
+
+```console
+$ go run . -s cat ann bob
+Hello, ann!
+Hello, bob!
+Hello, cat!
 ```
 
 ### `-u`
