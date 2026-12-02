@@ -11,21 +11,6 @@ at 7f05d21, under its BSD licence (see LICENSE and PATENTS).
 cd hello && go vet ./... && go test ./...
 ```
 
-## Usage
-
-```
-hello [options] [name ...]
-```
-
-By default, hello greets the world. If one or more names are given, hello
-greets each name in turn, in order. The options apply to every name.
-
-```console
-$ go run . ann bob
-Hello, ann!
-Hello, bob!
-```
-
 ## Flags
 
 ### `-r`
