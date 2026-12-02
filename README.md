@@ -11,11 +11,20 @@ at 7f05d21, under its BSD licence (see LICENSE and PATENTS).
 cd hello && go vet ./... && go test ./...
 ```
 
+By default, `hello` greets the world. If one or more names are given, it
+greets each name in turn, one line each, in the order given.
+
+```console
+$ go run . ann bob
+Hello, ann!
+Hello, bob!
+```
+
 ## Flags
 
 ### `-r`
 
-Greet in reverse: the greeting and the name are each reversed.
+Greet in reverse: the greeting and each name are reversed.
 
 ```console
 $ go run . -r Drive
@@ -24,7 +33,7 @@ olleH, evirD!
 
 ### `-u`
 
-Greet in upper case: the greeting and the name are each upper-cased.
+Greet in upper case: the greeting and each name are upper-cased.
 
 ```console
 $ go run . -u Drive
