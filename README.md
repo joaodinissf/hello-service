@@ -30,3 +30,14 @@ Greet in upper case: the greeting and the name are each upper-cased.
 $ go run . -u Drive
 HELLO, DRIVE!
 ```
+
+## Several names
+
+Give several names and each is greeted in turn, one per line, in the order
+given; the flags apply to every name.
+
+```console
+$ go run . -u ann bob
+HELLO, ANN!
+HELLO, BOB!
+```
