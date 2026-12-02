@@ -10,3 +10,23 @@ at 7f05d21, under its BSD licence (see LICENSE and PATENTS).
 ```bash
 cd hello && go vet ./... && go test ./...
 ```
+
+## Flags
+
+### `-r`
+
+Greet in reverse: the greeting and the name are each reversed.
+
+```console
+$ go run . -r Drive
+olleH, evirD!
+```
+
+### `-u`
+
+Greet in upper case: the greeting and the name are each upper-cased.
+
+```console
+$ go run . -u Drive
+HELLO, DRIVE!
+```
