@@ -23,12 +23,16 @@
 //	-r
 //		Greet in reverse.
 //
+//	-s
+//		Greet the names in alphabetical order.
+//
 //	-u
 //		Greet in upper case.
 //
 // By default, hello greets the world.
 // If names are specified, hello greets every name, one line each,
-// in the order given. The options apply to every name.
+// in the order given. The -s flag greets them in alphabetical order
+// instead. The options apply to every name.
 package main
 
 import (
@@ -36,6 +40,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"sort"
 	"strings"
 
 	"golang.org/x/example/hello/reverse"
@@ -52,6 +57,7 @@ var (
 	countFlag   = flag.Int("n", 1, "Print the greeting `count` times")
 	maxFlag     = flag.Int("max", 0, "Greet at most `count` names")
 	reverseFlag = flag.Bool("r", false, "Greet in reverse")
+	sortFlag    = flag.Bool("s", false, "Greet the names in alphabetical order")
 	upperFlag   = flag.Bool("u", false, "Greet in upper case")
 )
 
@@ -101,6 +107,9 @@ func main() {
 	}
 
 	// Run actual logic.
+	if *sortFlag {
+		sort.Strings(names)
+	}
 	if *reverseFlag {
 		greet = reverse.String(greet)
 	}
