@@ -26,6 +26,19 @@ An empty name is still an error.
 
 ## Flags
 
+### `-n`
+
+Print the greeting `count` times. The default is 1, and the count applies
+to every name.
+
+```console
+$ go run . -n 2 ann
+Hello, ann!
+Hello, ann!
+```
+
+A count below 1, or one that is not a number, is an error.
+
 ### `-r`
 
 Greet in reverse: the greeting and the name are each reversed.
