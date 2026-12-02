@@ -11,6 +11,27 @@ at 7f05d21, under its BSD licence (see LICENSE and PATENTS).
 cd hello && go vet ./... && go test ./...
 ```
 
+## Names
+
+With no name, hello greets the world. With one or more names, hello greets
+each name, one per line, in the order given.
+
+```console
+$ go run . ann bob
+Hello, ann!
+Hello, bob!
+```
+
+The flags apply to every name.
+
+```console
+$ go run . -u ann bob
+HELLO, ANN!
+HELLO, BOB!
+```
+
+An empty name is an error, even among other names.
+
 ## Flags
 
 ### `-r`
