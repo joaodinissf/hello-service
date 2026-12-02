@@ -7,7 +7,7 @@
 //
 // Usage:
 //
-//	hello [options] [name]
+//	hello [options] [name...]
 //
 // The options are:
 //
@@ -21,7 +21,7 @@
 //		Greet in upper case.
 //
 // By default, hello greets the world.
-// If a name is specified, hello greets that name instead.
+// If any names are specified, hello greets each name in turn.
 package main
 
 import (
@@ -35,7 +35,7 @@ import (
 )
 
 func usage() {
-	fmt.Fprintf(os.Stderr, "usage: hello [options] [name]\n")
+	fmt.Fprintf(os.Stderr, "usage: hello [options] [name...]\n")
 	flag.PrintDefaults()
 	os.Exit(2)
 }
@@ -56,16 +56,15 @@ func main() {
 	flag.Parse()
 
 	// Parse and validate arguments.
-	name := "world"
+	names := []string{"world"}
 	args := flag.Args()
-	if len(args) >= 2 {
-		usage()
-	}
 	if len(args) >= 1 {
-		name = args[0]
+		names = args
 	}
-	if name == "" { // hello '' is an error
-		log.Fatalf("invalid name %q", name)
+	for _, name := range names {
+		if name == "" { // hello '' is an error
+			log.Fatalf("invalid name %q", name)
+		}
 	}
 	greet := *greeting
 	if greet == "" { // hello -g '' is an error
@@ -73,13 +72,16 @@ func main() {
 	}
 
 	// Run actual logic.
-	if *reverseFlag {
-		greet = reverse.String(greet)
-		name = reverse.String(name)
+	for _, name := range names {
+		greet := *greeting
+		if *reverseFlag {
+			greet = reverse.String(greet)
+			name = reverse.String(name)
+		}
+		if *upperFlag {
+			greet = strings.ToUpper(greet)
+			name = strings.ToUpper(name)
+		}
+		fmt.Printf("%s, %s!\n", greet, name)
 	}
-	if *upperFlag {
-		greet = strings.ToUpper(greet)
-		name = strings.ToUpper(name)
-	}
-	fmt.Printf("%s, %s!\n", greet, name)
 }

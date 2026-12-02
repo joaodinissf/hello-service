@@ -11,6 +11,9 @@ at 7f05d21, under its BSD licence (see LICENSE and PATENTS).
 cd hello && go vet ./... && go test ./...
 ```
 
+By default `hello` greets the world. Given one or more names, it greets
+every name, one line each, in the order given; the flags apply to every name.
+
 ## Flags
 
 ### `-r`
@@ -29,4 +32,15 @@ Greet in upper case: the greeting and the name are each upper-cased.
 ```console
 $ go run . -u Drive
 HELLO, DRIVE!
+```
+
+### Several names
+
+Each name is greeted on its own line, in order, with the flags applied to
+each.
+
+```console
+$ go run . -u ann bob
+HELLO, ANN!
+HELLO, BOB!
 ```

@@ -22,6 +22,10 @@ func TestGreeting(t *testing.T) {
 		{"multi-byte", []string{"Zoë"}, "Hello, Zoë!"},
 		{"multi-byte reverse", []string{"-r", "Zoë"}, "olleH, ëoZ!"},
 		{"multi-byte upper reverse", []string{"-u", "-r", "Zoë"}, "OLLEH, ËOZ!"},
+		{"several names", []string{"ann", "bob"}, "Hello, ann!\nHello, bob!"},
+		{"several names upper", []string{"-u", "ann", "bob"}, "HELLO, ANN!\nHELLO, BOB!"},
+		{"several names reverse", []string{"-r", "ann", "bob"}, "olleH, nna!\nolleH, bob!"},
+		{"no name", nil, "Hello, world!"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			out, err := exec.Command("go", append([]string{"run", "."}, c.args...)...).CombinedOutput()
@@ -37,12 +41,22 @@ func TestGreeting(t *testing.T) {
 }
 
 func TestEmptyName(t *testing.T) {
-	out, err := exec.Command("go", "run", ".", "").CombinedOutput()
-	if err == nil {
-		t.Fatalf("go run . \"\" succeeded, want error\n%s", out)
-	}
-	if got := strings.TrimSpace(string(out)); !strings.Contains(got, `invalid name ""`) {
-		t.Errorf("go run . \"\" == %q, want error containing %q", got, `invalid name ""`)
+	for _, c := range []struct {
+		name string
+		args []string
+	}{
+		{"only name", []string{""}},
+		{"among names", []string{"ann", "", "bob"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			out, err := exec.Command("go", append([]string{"run", "."}, c.args...)...).CombinedOutput()
+			if err == nil {
+				t.Fatalf("go run . %s succeeded, want error\n%s", strings.Join(c.args, " "), out)
+			}
+			if got := strings.TrimSpace(string(out)); !strings.Contains(got, `invalid name ""`) {
+				t.Errorf("go run . %s == %q, want error containing %q", strings.Join(c.args, " "), got, `invalid name ""`)
+			}
+		})
 	}
 }
 
