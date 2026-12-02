@@ -67,9 +67,12 @@ func main() {
 	if name == "" { // hello '' is an error
 		log.Fatalf("invalid name %q", name)
 	}
+	greet := *greeting
+	if greet == "" { // hello -g '' is an error
+		log.Fatalf("invalid greeting %q", greet)
+	}
 
 	// Run actual logic.
-	greet := *greeting
 	if *reverseFlag {
 		greet = reverse.String(greet)
 		name = reverse.String(name)

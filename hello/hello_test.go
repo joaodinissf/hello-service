@@ -45,3 +45,13 @@ func TestEmptyName(t *testing.T) {
 		t.Errorf("go run . \"\" == %q, want error containing %q", got, `invalid name ""`)
 	}
 }
+
+func TestEmptyGreeting(t *testing.T) {
+	out, err := exec.Command("go", "run", ".", "-g", "", "world").CombinedOutput()
+	if err == nil {
+		t.Fatalf("go run . -g \"\" world succeeded, want error\n%s", out)
+	}
+	if got := strings.TrimSpace(string(out)); !strings.Contains(got, `invalid greeting ""`) {
+		t.Errorf("go run . -g \"\" world == %q, want error containing %q", got, `invalid greeting ""`)
+	}
+}
