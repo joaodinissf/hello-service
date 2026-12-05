@@ -5,11 +5,14 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -95,6 +98,69 @@ func TestGreetingLine(t *testing.T) {
 				t.Errorf("greetingLine(%q, %q, %+v) == %q, want %q", c.greeting, c.who, c.opts, got, c.want)
 			}
 		})
+	}
+}
+
+func TestJSON(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		args []string
+		want []jsonGreeting
+	}{
+		{"default", []string{"-json"}, []jsonGreeting{{"Hello", "world"}}},
+		{"name", []string{"-json", "Drive"}, []jsonGreeting{{"Hello", "Drive"}}},
+		{"custom greeting", []string{"-json", "-g", "Hi", "Drive"}, []jsonGreeting{{"Hi", "Drive"}}},
+		{"reverse", []string{"-json", "-r", "Drive"}, []jsonGreeting{{"olleH", "evirD"}}},
+		{"upper", []string{"-json", "-u", "Drive"}, []jsonGreeting{{"HELLO", "DRIVE"}}},
+		{"upper reverse", []string{"-json", "-u", "-r", "Drive"}, []jsonGreeting{{"OLLEH", "EVIRD"}}},
+		{"multi-byte reverse", []string{"-json", "-r", "Zoë"}, []jsonGreeting{{"olleH", "ëoZ"}}},
+		{"several", []string{"-json", "ann", "bob"}, []jsonGreeting{{"Hello", "ann"}, {"Hello", "bob"}}},
+		{"several sorted", []string{"-json", "-s", "cat", "ann", "bob"}, []jsonGreeting{{"Hello", "ann"}, {"Hello", "bob"}, {"Hello", "cat"}}},
+		{"count", []string{"-json", "-n", "3", "ann"}, []jsonGreeting{{"Hello", "ann"}, {"Hello", "ann"}, {"Hello", "ann"}}},
+		{"max", []string{"-json", "-max", "2", "ann", "bob", "cat"}, []jsonGreeting{{"Hello", "ann"}, {"Hello", "bob"}}},
+		{"max zero", []string{"-json", "-max", "0", "ann", "bob"}, []jsonGreeting{}},
+		{"max with other flags", []string{"-json", "-max", "1", "-u", "ann", "bob"}, []jsonGreeting{{"HELLO", "ANN"}}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			out, err := exec.Command("go", append([]string{"run", "."}, c.args...)...).CombinedOutput()
+			if err != nil {
+				t.Fatalf("go run . %s: %v\n%s", strings.Join(c.args, " "), err, out)
+			}
+			var got []jsonGreeting
+			if err := json.Unmarshal(out, &got); err != nil {
+				t.Fatalf("go run . %s: output is not valid JSON: %v\n%s", strings.Join(c.args, " "), err, out)
+			}
+			if got == nil {
+				got = []jsonGreeting{}
+			}
+			if !reflect.DeepEqual(got, c.want) {
+				t.Errorf("go run . %s == %+v, want %+v", strings.Join(c.args, " "), got, c.want)
+			}
+		})
+	}
+}
+
+func TestJSONEmptyName(t *testing.T) {
+	// An empty name is refused before any JSON is produced, so the error
+	// goes to stderr and stdout stays empty (built binary, so exit code is
+	// the program's own, unlike go run).
+	var stdout, stderr bytes.Buffer
+	cmd := exec.Command(helloBin, "-json", "")
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		t.Fatalf("hello -json \"\": got %v, want exit error", err)
+	}
+	if exit.ExitCode() == 0 {
+		t.Errorf("hello -json \"\": exit code %d, want non-zero", exit.ExitCode())
+	}
+	if got := stdout.String(); got != "" {
+		t.Errorf("hello -json \"\": stdout == %q, want empty", got)
+	}
+	if got := stderr.String(); !strings.Contains(got, `invalid name ""`) {
+		t.Errorf("hello -json \"\": stderr == %q, want error containing %q", got, `invalid name ""`)
 	}
 }
 
