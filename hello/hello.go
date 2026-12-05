@@ -29,6 +29,9 @@
 //	-u
 //		Greet in upper case.
 //
+//	-json
+//		Print the greetings as JSON instead of lines.
+//
 // By default, hello greets the world.
 // If names are specified, hello greets every name, one line each,
 // in the order given. The -s flag greets them in alphabetical order
@@ -36,6 +39,7 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"log"
@@ -59,6 +63,7 @@ var (
 	reverseFlag = flag.Bool("r", false, "Greet in reverse")
 	sortFlag    = flag.Bool("s", false, "Greet the names in alphabetical order")
 	upperFlag   = flag.Bool("u", false, "Greet in upper case")
+	jsonFlag    = flag.Bool("json", false, "Print the greetings as JSON")
 )
 
 // options are the per-line formatting options that greetingLine applies.
@@ -67,10 +72,16 @@ type options struct {
 	upper   bool
 }
 
-// greetingLine returns the greeting line for name: the greeting and the name
-// formatted as "greeting, name!". The options reverse (-r) and upper-case (-u)
-// both parts, in that order.
-func greetingLine(greeting, name string, opts options) string {
+// jsonGreeting is the JSON form of one greeting: the greeting and the name,
+// after the -r and -u options have been applied, in that order.
+type jsonGreeting struct {
+	Greeting string `json:"greeting"`
+	Name     string `json:"name"`
+}
+
+// greetingParts returns the greeting and the name as formatted by the options,
+// reverse (-r) and upper-case (-u) both parts, in that order.
+func greetingParts(greeting, name string, opts options) (string, string) {
 	if opts.reverse {
 		greeting = reverse.String(greeting)
 	}
@@ -83,6 +94,14 @@ func greetingLine(greeting, name string, opts options) string {
 	if opts.upper {
 		name = strings.ToUpper(name)
 	}
+	return greeting, name
+}
+
+// greetingLine returns the greeting line for name: the greeting and the name
+// formatted as "greeting, name!". The options reverse (-r) and upper-case (-u)
+// both parts, in that order.
+func greetingLine(greeting, name string, opts options) string {
+	greeting, name = greetingParts(greeting, name, opts)
 	return fmt.Sprintf("%s, %s!", greeting, name)
 }
 
@@ -136,6 +155,21 @@ func main() {
 		sort.Strings(names)
 	}
 	opts := options{reverse: *reverseFlag, upper: *upperFlag}
+	if *jsonFlag {
+		// Emit a single JSON array so the whole output is valid JSON,
+		// whatever the number of names (including none).
+		greetings := []jsonGreeting{}
+		for _, name := range names {
+			greetPart, namePart := greetingParts(greet, name, opts)
+			for i := 0; i < count; i++ {
+				greetings = append(greetings, jsonGreeting{Greeting: greetPart, Name: namePart})
+			}
+		}
+		if err := json.NewEncoder(os.Stdout).Encode(greetings); err != nil {
+			log.Fatalf("invalid JSON output: %v", err)
+		}
+		return
+	}
 	for _, name := range names {
 		line := greetingLine(greet, name, opts)
 		for i := 0; i < count; i++ {
