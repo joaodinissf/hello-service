@@ -29,6 +29,19 @@ A repeated name is greeted once, keeping the first occurrence's position:
 does not use up one of its slots: `hello -max 2 ada ada bob` greets `ada` and
 `bob`.
 
+Handles and channel names are names too: a name that starts with `@` or `#` is
+greeted as given, with nothing added and nothing special done.
+
+```console
+$ go run . @joaodinissf
+Hello, @joaodinissf!
+$ go run . '#1'
+Hello, #1!
+```
+
+A `#` starts a comment in most shells, so a name like `#1` has to reach hello
+quoted, as shown above.
+
 An empty name is still an error.
 
 ## Flags

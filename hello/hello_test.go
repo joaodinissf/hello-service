@@ -61,6 +61,8 @@ func TestGreeting(t *testing.T) {
 		{"max above number of names", []string{"-max", "3", "ann", "bob"}, "Hello, ann!\nHello, bob!"},
 		{"max zero", []string{"-max", "0", "ann", "bob"}, ""},
 		{"max with other flags", []string{"-max", "1", "-u", "ann", "bob"}, "HELLO, ANN!"},
+		{"at sign name", []string{"@joaodinissf"}, "Hello, @joaodinissf!"},
+		{"hash name", []string{"#1"}, "Hello, #1!"},
 		{"repeated", []string{"ada", "ada"}, "Hello, ada!"},
 		{"repeated keeps first position", []string{"bob", "ann", "bob"}, "Hello, bob!\nHello, ann!"},
 		{"repeated case differs", []string{"Ada", "ada"}, "Hello, Ada!\nHello, ada!"},
