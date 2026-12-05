@@ -13,7 +13,7 @@ cd hello && go vet ./... && go test ./...
 
 ## Names
 
-Every name given is greeted, one line each, in the order given (or in
+Every distinct name given is greeted, one line each, in the order given (or in
 alphabetical order with `-s`). With no name, it greets the world as before.
 The flags apply to every name.
 
@@ -22,6 +22,12 @@ $ go run . -u ann bob
 HELLO, ANN!
 HELLO, BOB!
 ```
+
+A repeated name is greeted once, keeping the first occurrence's position:
+`hello ada ada` prints a single line. Names are compared exactly, so `Ada` and
+`ada` are different names. Repeats are removed before `-max`, so a repeated name
+does not use up one of its slots: `hello -max 2 ada ada bob` greets `ada` and
+`bob`.
 
 An empty name is still an error.
 
@@ -51,7 +57,8 @@ Hello, ann!
 Hello, bob!
 ```
 
-`-max 0` greets no names. A negative count is an error.
+`-max 0` greets no names. A negative count is an error. Repeated names are
+removed first (see [Names](#names)), so a repeated name does not use up a slot.
 
 ### `-r`
 

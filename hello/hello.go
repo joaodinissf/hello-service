@@ -34,7 +34,9 @@
 //
 // By default, hello greets the world.
 // If names are specified, hello greets every name, one line each,
-// in the order given. The -s flag greets them in alphabetical order
+// in the order given. A repeated name is greeted once, keeping the
+// first occurrence's position; names that differ only in letter case
+// are different names. The -s flag greets them in alphabetical order
 // instead. The options apply to every name.
 package main
 
@@ -105,6 +107,23 @@ func greetingLine(greeting, name string, opts options) string {
 	return fmt.Sprintf("%s, %s!", greeting, name)
 }
 
+// uniqueNames returns the names with repeats removed, keeping the first
+// occurrence's position, so a name given more than once is greeted once.
+// Names are compared exactly: names that differ only in letter case are
+// different names.
+func uniqueNames(names []string) []string {
+	seen := make(map[string]bool, len(names))
+	unique := make([]string, 0, len(names))
+	for _, name := range names {
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		unique = append(unique, name)
+	}
+	return unique
+}
+
 func main() {
 	// Configure logging for a command-line program.
 	log.SetFlags(0)
@@ -124,6 +143,9 @@ func main() {
 			log.Fatalf("invalid name %q", name)
 		}
 	}
+	// Drop repeated names before -max, so a name given more than once is
+	// greeted once and does not use up a -max slot.
+	names = uniqueNames(names)
 	greet := *greeting
 	if greet == "" { // hello -g '' is an error
 		log.Fatalf("invalid greeting %q", greet)
