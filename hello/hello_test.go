@@ -61,6 +61,12 @@ func TestGreeting(t *testing.T) {
 		{"max above number of names", []string{"-max", "3", "ann", "bob"}, "Hello, ann!\nHello, bob!"},
 		{"max zero", []string{"-max", "0", "ann", "bob"}, ""},
 		{"max with other flags", []string{"-max", "1", "-u", "ann", "bob"}, "HELLO, ANN!"},
+		{"repeated", []string{"ada", "ada"}, "Hello, ada!"},
+		{"repeated keeps first position", []string{"bob", "ann", "bob"}, "Hello, bob!\nHello, ann!"},
+		{"repeated case differs", []string{"Ada", "ada"}, "Hello, Ada!\nHello, ada!"},
+		{"repeated with count", []string{"-n", "2", "ada", "ada"}, "Hello, ada!\nHello, ada!"},
+		{"repeated with max", []string{"-max", "2", "ada", "ada", "bob"}, "Hello, ada!\nHello, bob!"},
+		{"repeated with sort", []string{"-s", "cat", "ann", "ann", "bob"}, "Hello, ann!\nHello, bob!\nHello, cat!"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			out, err := exec.Command("go", append([]string{"run", "."}, c.args...)...).CombinedOutput()
@@ -101,6 +107,28 @@ func TestGreetingLine(t *testing.T) {
 	}
 }
 
+func TestUniqueNames(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		names []string
+		want  []string
+	}{
+		{"none repeated", []string{"ann", "bob"}, []string{"ann", "bob"}},
+		{"one repeated", []string{"ada", "ada"}, []string{"ada"}},
+		{"keeps first position", []string{"bob", "ann", "bob"}, []string{"bob", "ann"}},
+		{"case matters", []string{"Ada", "ada"}, []string{"Ada", "ada"}},
+		{"all repeated", []string{"x", "x", "x"}, []string{"x"}},
+		{"empty", []string{}, []string{}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := uniqueNames(c.names)
+			if !reflect.DeepEqual(got, c.want) {
+				t.Errorf("uniqueNames(%q) == %q, want %q", c.names, got, c.want)
+			}
+		})
+	}
+}
+
 func TestJSON(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -120,6 +148,11 @@ func TestJSON(t *testing.T) {
 		{"max", []string{"-json", "-max", "2", "ann", "bob", "cat"}, []jsonGreeting{{"Hello", "ann"}, {"Hello", "bob"}}},
 		{"max zero", []string{"-json", "-max", "0", "ann", "bob"}, []jsonGreeting{}},
 		{"max with other flags", []string{"-json", "-max", "1", "-u", "ann", "bob"}, []jsonGreeting{{"HELLO", "ANN"}}},
+		{"repeated", []string{"-json", "ada", "ada"}, []jsonGreeting{{"Hello", "ada"}}},
+		{"repeated keeps first position", []string{"-json", "bob", "ann", "bob"}, []jsonGreeting{{"Hello", "bob"}, {"Hello", "ann"}}},
+		{"repeated case differs", []string{"-json", "Ada", "ada"}, []jsonGreeting{{"Hello", "Ada"}, {"Hello", "ada"}}},
+		{"repeated with count", []string{"-json", "-n", "2", "ada", "ada"}, []jsonGreeting{{"Hello", "ada"}, {"Hello", "ada"}}},
+		{"repeated with max", []string{"-json", "-max", "2", "ada", "ada", "bob"}, []jsonGreeting{{"Hello", "ada"}, {"Hello", "bob"}}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			out, err := exec.Command("go", append([]string{"run", "."}, c.args...)...).CombinedOutput()
