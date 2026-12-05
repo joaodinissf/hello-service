@@ -61,6 +61,31 @@ var (
 	upperFlag   = flag.Bool("u", false, "Greet in upper case")
 )
 
+// options are the per-line formatting options that greetingLine applies.
+type options struct {
+	reverse bool
+	upper   bool
+}
+
+// greetingLine returns the greeting line for name: the greeting and the name
+// formatted as "greeting, name!". The options reverse (-r) and upper-case (-u)
+// both parts, in that order.
+func greetingLine(greeting, name string, opts options) string {
+	if opts.reverse {
+		greeting = reverse.String(greeting)
+	}
+	if opts.upper {
+		greeting = strings.ToUpper(greeting)
+	}
+	if opts.reverse {
+		name = reverse.String(name)
+	}
+	if opts.upper {
+		name = strings.ToUpper(name)
+	}
+	return fmt.Sprintf("%s, %s!", greeting, name)
+}
+
 func main() {
 	// Configure logging for a command-line program.
 	log.SetFlags(0)
@@ -110,21 +135,11 @@ func main() {
 	if *sortFlag {
 		sort.Strings(names)
 	}
-	if *reverseFlag {
-		greet = reverse.String(greet)
-	}
-	if *upperFlag {
-		greet = strings.ToUpper(greet)
-	}
+	opts := options{reverse: *reverseFlag, upper: *upperFlag}
 	for _, name := range names {
-		if *reverseFlag {
-			name = reverse.String(name)
-		}
-		if *upperFlag {
-			name = strings.ToUpper(name)
-		}
+		line := greetingLine(greet, name, opts)
 		for i := 0; i < count; i++ {
-			fmt.Printf("%s, %s!\n", greet, name)
+			fmt.Println(line)
 		}
 	}
 }
