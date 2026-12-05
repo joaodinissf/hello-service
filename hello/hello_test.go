@@ -5,6 +5,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -174,5 +175,66 @@ func TestInvalidMax(t *testing.T) {
 				t.Errorf("hello %s == %q, want usage", strings.Join(c.args, " "), got)
 			}
 		})
+	}
+}
+
+func TestJSON(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"default", []string{"-json"}, `[{"greeting":"Hello","name":"world"}]`},
+		{"name", []string{"-json", "Drive"}, `[{"greeting":"Hello","name":"Drive"}]`},
+		{"several", []string{"-json", "ann", "bob"}, `[{"greeting":"Hello","name":"ann"},{"greeting":"Hello","name":"bob"}]`},
+		{"custom greeting", []string{"-json", "-g", "Hi", "Drive"}, `[{"greeting":"Hi","name":"Drive"}]`},
+		{"upper", []string{"-json", "-u", "Drive"}, `[{"greeting":"HELLO","name":"DRIVE"}]`},
+		{"reverse", []string{"-json", "-r", "Drive"}, `[{"greeting":"olleH","name":"evirD"}]`},
+		{"upper reverse", []string{"-json", "-u", "-r", "Drive"}, `[{"greeting":"OLLEH","name":"EVIRD"}]`},
+		{"multi-byte reverse", []string{"-json", "-r", "Zoë"}, `[{"greeting":"olleH","name":"ëoZ"}]`},
+		{"count", []string{"-json", "-n", "2", "ann"}, `[{"greeting":"Hello","name":"ann"},{"greeting":"Hello","name":"ann"}]`},
+		{"max", []string{"-json", "-max", "1", "ann", "bob"}, `[{"greeting":"Hello","name":"ann"}]`},
+		{"max zero", []string{"-json", "-max", "0", "ann", "bob"}, `[]`},
+		{"sorted", []string{"-json", "-s", "cat", "ann", "bob"}, `[{"greeting":"Hello","name":"ann"},{"greeting":"Hello","name":"bob"},{"greeting":"Hello","name":"cat"}]`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			out, err := exec.Command("go", append([]string{"run", "."}, c.args...)...).CombinedOutput()
+			if err != nil {
+				t.Fatalf("go run . %s: %v\n%s", strings.Join(c.args, " "), err, out)
+			}
+			got := strings.TrimSpace(string(out))
+			if got != c.want {
+				t.Errorf("go run . %s == %q, want %q", strings.Join(c.args, " "), got, c.want)
+			}
+		})
+	}
+}
+
+// TestJSONValid checks that JSON mode's output is valid JSON that carries a
+// greeting and a name for every greeting line.
+func TestJSONValid(t *testing.T) {
+	for _, args := range [][]string{
+		{"-json"},
+		{"-json", "ann", "bob"},
+		{"-json", "-n", "3", "-u", "Zoë"},
+		{"-json", "-max", "0", "ann"},
+	} {
+		out, err := exec.Command("go", append([]string{"run", "."}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("go run . %s: %v\n%s", strings.Join(args, " "), err, out)
+		}
+		var got []map[string]string
+		if err := json.Unmarshal(out, &got); err != nil {
+			t.Errorf("go run . %s: output is not valid JSON: %v\n%s", strings.Join(args, " "), err, out)
+			continue
+		}
+		for i, g := range got {
+			if _, ok := g["greeting"]; !ok {
+				t.Errorf("go run . %s: greeting %d is missing %q: %v", strings.Join(args, " "), i, "greeting", g)
+			}
+			if _, ok := g["name"]; !ok {
+				t.Errorf("go run . %s: greeting %d is missing %q: %v", strings.Join(args, " "), i, "name", g)
+			}
+		}
 	}
 }

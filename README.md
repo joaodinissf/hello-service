@@ -83,3 +83,18 @@ Greet in upper case: the greeting and the name are each upper-cased.
 $ go run . -u Drive
 HELLO, DRIVE!
 ```
+
+### `-json`
+
+Print the greetings as JSON instead of plain lines: a single JSON array with
+one object per greeting line, each carrying the greeting and the name. The
+other flags apply: `-g`, `-r` and `-u` change the greeting and the name, `-n`
+repeats the object, `-max` limits how many names are greeted, and `-s` orders
+them.
+
+```console
+$ go run . -json -u ann bob
+[{"greeting":"HELLO","name":"ANN"},{"greeting":"HELLO","name":"BOB"}]
+```
+
+With `-max 0`, no names are greeted and the output is the empty array `[]`.
