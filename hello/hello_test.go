@@ -72,6 +72,32 @@ func TestGreeting(t *testing.T) {
 	}
 }
 
+func TestGreetingLine(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		greeting string
+		who      string
+		opts     options
+		want     string
+	}{
+		{"plain", "Hello", "world", options{}, "Hello, world!"},
+		{"plain name", "Hello", "Drive", options{}, "Hello, Drive!"},
+		{"reverse", "Hello", "Drive", options{reverse: true}, "olleH, evirD!"},
+		{"upper", "Hello", "Drive", options{upper: true}, "HELLO, DRIVE!"},
+		{"upper reverse", "Hello", "Drive", options{reverse: true, upper: true}, "OLLEH, EVIRD!"},
+		{"multi-byte reverse", "Hello", "Zoë", options{reverse: true}, "olleH, ëoZ!"},
+		{"multi-byte upper reverse", "Hello", "Zoë", options{reverse: true, upper: true}, "OLLEH, ËOZ!"},
+		{"custom greeting", "Hi", "Drive", options{}, "Hi, Drive!"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := greetingLine(c.greeting, c.who, c.opts)
+			if got != c.want {
+				t.Errorf("greetingLine(%q, %q, %+v) == %q, want %q", c.greeting, c.who, c.opts, got, c.want)
+			}
+		})
+	}
+}
+
 func TestEmptyName(t *testing.T) {
 	out, err := exec.Command("go", "run", ".", "").CombinedOutput()
 	if err == nil {
