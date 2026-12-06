@@ -37,6 +37,11 @@
 //	-u
 //		Greet in upper case.
 //
+//	-c
+//		Print the greeting in green. hello writes the ANSI colour
+//		codes itself, so no colour library is used. Not applied to
+//		the JSON output.
+//
 //	-json
 //		Print the greetings as JSON instead of lines.
 //
@@ -81,6 +86,7 @@ var (
 	reverseFlag = flag.Bool("r", false, "Greet in reverse")
 	sortFlag    = flag.Bool("s", false, "Greet the names in alphabetical order")
 	upperFlag   = flag.Bool("u", false, "Greet in upper case")
+	colourFlag  = flag.Bool("c", false, "Print the greeting in green")
 	jsonFlag    = flag.Bool("json", false, "Print the greetings as JSON")
 )
 
@@ -88,6 +94,14 @@ var (
 type options struct {
 	reverse bool
 	upper   bool
+	colour  bool
+}
+
+// green wraps s in the ANSI escape codes that print it in green and reset the
+// colour afterwards. hello writes the codes itself, so it needs no colour
+// library and go.mod stays free of dependencies.
+func green(s string) string {
+	return "\x1b[32m" + s + "\x1b[0m"
 }
 
 // jsonGreeting is the JSON form of one greeting: the greeting and the name,
@@ -117,10 +131,15 @@ func greetingParts(greeting, name string, opts options) (string, string) {
 
 // greetingLine returns the greeting line for name: the greeting and the name
 // formatted as "greeting, name!". The options reverse (-r) and upper-case (-u)
-// both parts, in that order.
+// both parts, in that order. The colour option (-c) wraps the whole line in
+// green ANSI escape codes.
 func greetingLine(greeting, name string, opts options) string {
 	greeting, name = greetingParts(greeting, name, opts)
-	return fmt.Sprintf("%s, %s!", greeting, name)
+	line := fmt.Sprintf("%s, %s!", greeting, name)
+	if opts.colour {
+		line = green(line)
+	}
+	return line
 }
 
 // uniqueNames returns the names with repeats removed, keeping the first
@@ -236,7 +255,7 @@ func main() {
 	}
 
 	// Run actual logic.
-	opts := options{reverse: *reverseFlag, upper: *upperFlag}
+	opts := options{reverse: *reverseFlag, upper: *upperFlag, colour: *colourFlag}
 	if *jsonFlag {
 		// Emit a single JSON array so the whole output is valid JSON,
 		// whatever the number of names (including none).
