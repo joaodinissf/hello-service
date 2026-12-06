@@ -75,9 +75,9 @@ at all.
 | --- | --- | --- | --- |
 | `-g greeting` | Greet with `greeting` instead of `Hello`. An empty greeting is an error. | `Hello` | `go run . -g Hi ann` prints `Hi, ann!` |
 | `-n count` | Print the greeting `count` times, for every name. A count below 1, or one that is not a number, is an error. | `1` | `go run . -n 2 ann` prints `Hello, ann!` twice |
-| `-max count` | Greet at most `count` names, in the order given. `-max 0` greets none; a negative count is an error. Repeats are removed first, so a repeated name does not use up a slot. | all names | `go run . -max 2 ann bob cat` prints `Hello, ann!` and `Hello, bob!` |
+| `-max count` | Greet at most `count` names. Names are taken in the order given, or in alphabetical order with `-s`; repeats are removed first, so a repeated name does not use up a slot. `-max 0` greets none; a negative count is an error. | all names | `go run . -max 2 ann bob cat` prints `Hello, ann!` and `Hello, bob!` |
 | `-r` | Reverse the greeting and the name. | off | `go run . -r Drive` prints `olleH, evirD!` |
-| `-s` | Greet the names in alphabetical order instead of the order given. Applied after `-max`. | off | `go run . -s cat ann bob` prints `Hello, ann!`, `Hello, bob!`, `Hello, cat!` |
+| `-s` | Greet the names in alphabetical order instead of the order given. Applied before `-max`, so `-max` keeps the first names alphabetically. | off | `go run . -s cat ann bob` prints `Hello, ann!`, `Hello, bob!`, `Hello, cat!`; `go run . -s -max 2 cat ann bob` prints `Hello, ann!`, `Hello, bob!` |
 | `-u` | Upper-case the greeting and the name. | off | `go run . -u Drive` prints `HELLO, DRIVE!` |
 | `-json` | Print the greetings as a JSON array of objects with `greeting` and `name`, instead of lines. A single greeting is still an array, and `-max 0` prints `[]`, so the output is always valid JSON. The other flags apply as before. | off | `go run . -json Drive` prints `[{"greeting":"Hello","name":"Drive"}]` |
 | `-f file` | Read names from `file`, one per line, and greet them after any names given as arguments. `-f -` reads them from standard input. A file that cannot be read is an error. | none | `go run . -f names.txt` greets every name in `names.txt` |

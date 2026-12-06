@@ -19,6 +19,8 @@
 //
 //	-max count
 //		Greet at most `count` names. By default, all names are greeted.
+//		The names are taken in the order given, or in alphabetical
+//		order when -s is set.
 //
 //	-f file
 //		Read names from `file`, one per line. A `file` of "-" means
@@ -28,7 +30,9 @@
 //		Greet in reverse.
 //
 //	-s
-//		Greet the names in alphabetical order.
+//		Greet the names in alphabetical order. The names are sorted
+//		before -max limits them, so -max keeps the first names
+//		alphabetically.
 //
 //	-u
 //		Greet in upper case.
@@ -41,7 +45,8 @@
 // in the order given. A repeated name is greeted once, keeping the
 // first occurrence's position; names that differ only in letter case
 // are different names. The -s flag greets them in alphabetical order
-// instead. The options apply to every name.
+// instead, sorting before -max limits them. The options apply to every
+// name.
 //
 // The -f flag reads names from a file as well, one per line; -f -
 // reads them from standard input. Argument names are greeted before
@@ -199,6 +204,11 @@ func main() {
 	// Drop repeated names before -max, so a name given more than once is
 	// greeted once and does not use up a -max slot.
 	names = uniqueNames(names)
+	// Sort before -max, so the names -max keeps are the first in
+	// alphabetical order, not the first given.
+	if *sortFlag {
+		sort.Strings(names)
+	}
 	greet := *greeting
 	if greet == "" { // hello -g '' is an error
 		log.Fatalf("invalid greeting %q", greet)
@@ -226,9 +236,6 @@ func main() {
 	}
 
 	// Run actual logic.
-	if *sortFlag {
-		sort.Strings(names)
-	}
 	opts := options{reverse: *reverseFlag, upper: *upperFlag}
 	if *jsonFlag {
 		// Emit a single JSON array so the whole output is valid JSON,
