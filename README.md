@@ -41,6 +41,34 @@ quoted, as shown above.
 
 An empty name is still an error.
 
+## Names from a file
+
+`-f file` adds every name in `file`, one per line, to the names given as
+arguments. The names are greeted exactly as names given as arguments are, and
+every other flag applies. Names given as arguments are greeted before names
+read from the file; a repeated name is still greeted once.
+
+```console
+$ printf 'ann\nbob\n' > names.txt
+$ go run . -f names.txt
+Hello, ann!
+Hello, bob!
+```
+
+`-f -` reads the names from standard input instead of a file, so a list from
+another program can be piped in:
+
+```console
+$ printf 'ann\nbob\n' | go run . -f -
+Hello, ann!
+Hello, bob!
+```
+
+A file that cannot be read is an error. A blank line is an empty name, and an
+empty name is an error. If the file has no names and no names are given on the
+command line, hello greets the world, just as it does when no names are given
+at all.
+
 ## Flags
 
 | Flag | What it does | Default | Example |
@@ -52,3 +80,4 @@ An empty name is still an error.
 | `-s` | Greet the names in alphabetical order instead of the order given. Applied after `-max`. | off | `go run . -s cat ann bob` prints `Hello, ann!`, `Hello, bob!`, `Hello, cat!` |
 | `-u` | Upper-case the greeting and the name. | off | `go run . -u Drive` prints `HELLO, DRIVE!` |
 | `-json` | Print the greetings as a JSON array of objects with `greeting` and `name`, instead of lines. A single greeting is still an array, and `-max 0` prints `[]`, so the output is always valid JSON. The other flags apply as before. | off | `go run . -json Drive` prints `[{"greeting":"Hello","name":"Drive"}]` |
+| `-f file` | Read names from `file`, one per line, and greet them after any names given as arguments. `-f -` reads them from standard input. A file that cannot be read is an error. | none | `go run . -f names.txt` greets every name in `names.txt` |

@@ -132,6 +132,10 @@ func TestUniqueNames(t *testing.T) {
 }
 
 func TestJSON(t *testing.T) {
+	namesFile := filepath.Join(t.TempDir(), "names.txt")
+	if err := os.WriteFile(namesFile, []byte("ann\nbob\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range []struct {
 		name string
 		args []string
@@ -155,6 +159,8 @@ func TestJSON(t *testing.T) {
 		{"repeated case differs", []string{"-json", "Ada", "ada"}, []jsonGreeting{{"Hello", "Ada"}, {"Hello", "ada"}}},
 		{"repeated with count", []string{"-json", "-n", "2", "ada", "ada"}, []jsonGreeting{{"Hello", "ada"}, {"Hello", "ada"}}},
 		{"repeated with max", []string{"-json", "-max", "2", "ada", "ada", "bob"}, []jsonGreeting{{"Hello", "ada"}, {"Hello", "bob"}}},
+		{"file", []string{"-json", "-f", namesFile}, []jsonGreeting{{"Hello", "ann"}, {"Hello", "bob"}}},
+		{"argument names first", []string{"-json", "-f", namesFile, "zed"}, []jsonGreeting{{"Hello", "zed"}, {"Hello", "ann"}, {"Hello", "bob"}}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			out, err := exec.Command("go", append([]string{"run", "."}, c.args...)...).CombinedOutput()
@@ -251,6 +257,96 @@ func TestInvalidCount(t *testing.T) {
 				t.Errorf("hello %s == %q, want usage", strings.Join(c.args, " "), got)
 			}
 		})
+	}
+}
+
+// TestNamesFromFile covers -f reading names from a file and from standard
+// input, one per line, with the other flags applying and argument names
+// greeted before file names.
+func TestNamesFromFile(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	names := write("names.txt", "ann\nbob\n")
+	unsorted := write("unsorted.txt", "cat\nann\nbob\n")
+
+	for _, c := range []struct {
+		name  string
+		args  []string
+		stdin string
+		want  string
+	}{
+		{"file", []string{"-f", names}, "", "Hello, ann!\nHello, bob!"},
+		{"file without final newline", []string{"-f", write("nonl.txt", "ann\nbob")}, "", "Hello, ann!\nHello, bob!"},
+		{"file with windows line endings", []string{"-f", write("crlf.txt", "ann\r\nbob\r\n")}, "", "Hello, ann!\nHello, bob!"},
+		{"standard input", []string{"-f", "-"}, "cat\ndog\n", "Hello, cat!\nHello, dog!"},
+		{"upper applies", []string{"-u", "-f", names}, "", "HELLO, ANN!\nHELLO, BOB!"},
+		{"reverse applies", []string{"-r", "-f", names}, "", "olleH, nna!\nolleH, bob!"},
+		{"count applies", []string{"-n", "2", "-f", write("one.txt", "ada\n")}, "", "Hello, ada!\nHello, ada!"},
+		{"max applies", []string{"-max", "1", "-f", names}, "", "Hello, ann!"},
+		{"sort applies", []string{"-s", "-f", unsorted}, "", "Hello, ann!\nHello, bob!\nHello, cat!"},
+		{"argument names first", []string{"-f", names, "zed"}, "", "Hello, zed!\nHello, ann!\nHello, bob!"},
+		{"argument name also in file keeps its place", []string{"-f", names, "bob"}, "", "Hello, bob!\nHello, ann!"},
+		{"empty file greets the world", []string{"-f", write("empty.txt", "")}, "", "Hello, world!"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cmd := exec.Command(helloBin, c.args...)
+			cmd.Stdin = strings.NewReader(c.stdin)
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("hello %s: %v\n%s", strings.Join(c.args, " "), err, out)
+			}
+			got := strings.TrimSpace(string(out))
+			if got != c.want {
+				t.Errorf("hello %s == %q, want %q", strings.Join(c.args, " "), got, c.want)
+			}
+		})
+	}
+}
+
+func TestMissingFile(t *testing.T) {
+	// A missing file is an error: the program exits non-zero, greets
+	// nothing on stdout, and says which file it could not read on stderr.
+	missing := filepath.Join(t.TempDir(), "missing.txt")
+	var stdout, stderr bytes.Buffer
+	cmd := exec.Command(helloBin, "-f", missing)
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		t.Fatalf("hello -f %s: got %v, want exit error", missing, err)
+	}
+	if exit.ExitCode() == 0 {
+		t.Errorf("hello -f %s: exit code %d, want non-zero", missing, exit.ExitCode())
+	}
+	if got := stdout.String(); got != "" {
+		t.Errorf("hello -f %s: stdout == %q, want empty", missing, got)
+	}
+	if got := stderr.String(); !strings.Contains(got, filepath.Base(missing)) {
+		t.Errorf("hello -f %s: stderr == %q, want it to mention the file", missing, got)
+	}
+}
+
+func TestEmptyNameInFile(t *testing.T) {
+	// A blank line in the file is an empty name, and an empty name is
+	// still an error, exactly as hello '' is.
+	path := filepath.Join(t.TempDir(), "blank.txt")
+	if err := os.WriteFile(path, []byte("ann\n\nbob\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command(helloBin, "-f", path).CombinedOutput()
+	if err == nil {
+		t.Fatalf("hello -f %s succeeded, want error\n%s", path, out)
+	}
+	if got := string(out); !strings.Contains(got, `invalid name ""`) {
+		t.Errorf("hello -f %s == %q, want error containing %q", path, got, `invalid name ""`)
 	}
 }
 
