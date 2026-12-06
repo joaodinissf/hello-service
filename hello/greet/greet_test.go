@@ -2,40 +2,44 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package main
+package greet
 
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 )
 
-// helloBin is the path to a hello binary built once for tests that need to
-// observe the program's exit code (go run masks it as exit status 1).
-var helloBin string
+// run calls Run with the given arguments and returns its exit code, stdout and
+// stderr.
+func run(args []string) (code int, stdout, stderr string) {
+	var out, errOut bytes.Buffer
+	code = Run(args, &out, &errOut)
+	return code, out.String(), errOut.String()
+}
 
-func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "hello-test")
+// setStdin replaces os.Stdin with a pipe carrying s for the duration of the
+// test and returns a function that restores it.
+func setStdin(t *testing.T, s string) func() {
+	t.Helper()
+	r, w, err := os.Pipe()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		t.Fatal(err)
 	}
-	helloBin = filepath.Join(dir, "hello")
-	if out, err := exec.Command("go", "build", "-o", helloBin, ".").CombinedOutput(); err != nil {
-		fmt.Fprintf(os.Stderr, "go build: %v\n%s", err, out)
-		os.RemoveAll(dir)
-		os.Exit(1)
+	if _, err := w.WriteString(s); err != nil {
+		t.Fatal(err)
 	}
-	code := m.Run()
-	os.RemoveAll(dir)
-	os.Exit(code)
+	w.Close()
+	old := os.Stdin
+	os.Stdin = r
+	return func() {
+		os.Stdin = old
+		r.Close()
+	}
 }
 
 func TestGreeting(t *testing.T) {
@@ -77,13 +81,13 @@ func TestGreeting(t *testing.T) {
 		{"colour several", []string{"-c", "ann", "bob"}, "\x1b[32mHello, ann!\x1b[0m\n\x1b[32mHello, bob!\x1b[0m"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			out, err := exec.Command("go", append([]string{"run", "."}, c.args...)...).CombinedOutput()
-			if err != nil {
-				t.Fatalf("go run . %s: %v\n%s", strings.Join(c.args, " "), err, out)
+			code, stdout, stderr := run(c.args)
+			if code != 0 {
+				t.Fatalf("Run(%q): exit code %d, want 0\nstderr: %s", c.args, code, stderr)
 			}
-			got := strings.TrimSpace(string(out))
+			got := strings.TrimSpace(stdout)
 			if got != c.want {
-				t.Errorf("go run . %s == %q, want %q", strings.Join(c.args, " "), got, c.want)
+				t.Errorf("Run(%q) stdout == %q, want %q", c.args, got, c.want)
 			}
 		})
 	}
@@ -174,19 +178,19 @@ func TestJSON(t *testing.T) {
 		{"colour ignored with upper", []string{"-json", "-c", "-u", "Drive"}, []jsonGreeting{{"HELLO", "DRIVE"}}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			out, err := exec.Command("go", append([]string{"run", "."}, c.args...)...).CombinedOutput()
-			if err != nil {
-				t.Fatalf("go run . %s: %v\n%s", strings.Join(c.args, " "), err, out)
+			code, stdout, stderr := run(c.args)
+			if code != 0 {
+				t.Fatalf("Run(%q): exit code %d, want 0\nstderr: %s", c.args, code, stderr)
 			}
 			var got []jsonGreeting
-			if err := json.Unmarshal(out, &got); err != nil {
-				t.Fatalf("go run . %s: output is not valid JSON: %v\n%s", strings.Join(c.args, " "), err, out)
+			if err := json.Unmarshal([]byte(stdout), &got); err != nil {
+				t.Fatalf("Run(%q): output is not valid JSON: %v\n%s", c.args, err, stdout)
 			}
 			if got == nil {
 				got = []jsonGreeting{}
 			}
 			if !reflect.DeepEqual(got, c.want) {
-				t.Errorf("go run . %s == %+v, want %+v", strings.Join(c.args, " "), got, c.want)
+				t.Errorf("Run(%q) == %+v, want %+v", c.args, got, c.want)
 			}
 		})
 	}
@@ -194,55 +198,46 @@ func TestJSON(t *testing.T) {
 
 func TestJSONEmptyName(t *testing.T) {
 	// An empty name is refused before any JSON is produced, so the error
-	// goes to stderr and stdout stays empty (built binary, so exit code is
-	// the program's own, unlike go run).
-	var stdout, stderr bytes.Buffer
-	cmd := exec.Command(helloBin, "-json", "")
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	err := cmd.Run()
-	var exit *exec.ExitError
-	if !errors.As(err, &exit) {
-		t.Fatalf("hello -json \"\": got %v, want exit error", err)
+	// goes to stderr and stdout stays empty.
+	code, stdout, stderr := run([]string{"-json", ""})
+	if code == 0 {
+		t.Fatalf("Run(-json \"\"): exit code 0, want non-zero")
 	}
-	if exit.ExitCode() == 0 {
-		t.Errorf("hello -json \"\": exit code %d, want non-zero", exit.ExitCode())
+	if stdout != "" {
+		t.Errorf("Run(-json \"\"): stdout == %q, want empty", stdout)
 	}
-	if got := stdout.String(); got != "" {
-		t.Errorf("hello -json \"\": stdout == %q, want empty", got)
-	}
-	if got := stderr.String(); !strings.Contains(got, `invalid name ""`) {
-		t.Errorf("hello -json \"\": stderr == %q, want error containing %q", got, `invalid name ""`)
+	if !strings.Contains(stderr, `invalid name ""`) {
+		t.Errorf("Run(-json \"\"): stderr == %q, want error containing %q", stderr, `invalid name ""`)
 	}
 }
 
 func TestEmptyName(t *testing.T) {
-	out, err := exec.Command("go", "run", ".", "").CombinedOutput()
-	if err == nil {
-		t.Fatalf("go run . \"\" succeeded, want error\n%s", out)
+	code, stdout, stderr := run([]string{""})
+	if code == 0 {
+		t.Fatalf("Run(\"\") succeeded, want error\n%s", stdout+stderr)
 	}
-	if got := strings.TrimSpace(string(out)); !strings.Contains(got, `invalid name ""`) {
-		t.Errorf("go run . \"\" == %q, want error containing %q", got, `invalid name ""`)
+	if !strings.Contains(stderr, `invalid name ""`) {
+		t.Errorf("Run(\"\") stderr == %q, want error containing %q", stderr, `invalid name ""`)
 	}
 }
 
 func TestEmptyNameAmongNames(t *testing.T) {
-	out, err := exec.Command("go", "run", ".", "ann", "", "bob").CombinedOutput()
-	if err == nil {
-		t.Fatalf("go run . ann \"\" bob succeeded, want error\n%s", out)
+	code, stdout, stderr := run([]string{"ann", "", "bob"})
+	if code == 0 {
+		t.Fatalf("Run(ann \"\" bob) succeeded, want error\n%s", stdout+stderr)
 	}
-	if got := strings.TrimSpace(string(out)); !strings.Contains(got, `invalid name ""`) {
-		t.Errorf("go run . ann \"\" bob == %q, want error containing %q", got, `invalid name ""`)
+	if !strings.Contains(stderr, `invalid name ""`) {
+		t.Errorf("Run(ann \"\" bob) stderr == %q, want error containing %q", stderr, `invalid name ""`)
 	}
 }
 
 func TestEmptyGreeting(t *testing.T) {
-	out, err := exec.Command("go", "run", ".", "-g", "", "world").CombinedOutput()
-	if err == nil {
-		t.Fatalf("go run . -g \"\" world succeeded, want error\n%s", out)
+	code, stdout, stderr := run([]string{"-g", "", "world"})
+	if code == 0 {
+		t.Fatalf("Run(-g \"\" world) succeeded, want error\n%s", stdout+stderr)
 	}
-	if got := strings.TrimSpace(string(out)); !strings.Contains(got, `invalid greeting ""`) {
-		t.Errorf("go run . -g \"\" world == %q, want error containing %q", got, `invalid greeting ""`)
+	if !strings.Contains(stderr, `invalid greeting ""`) {
+		t.Errorf("Run(-g \"\" world) stderr == %q, want error containing %q", stderr, `invalid greeting ""`)
 	}
 }
 
@@ -256,16 +251,12 @@ func TestInvalidCount(t *testing.T) {
 		{"not a number", []string{"-n", "x", "ann"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			out, err := exec.Command(helloBin, c.args...).CombinedOutput()
-			var exit *exec.ExitError
-			if !errors.As(err, &exit) {
-				t.Fatalf("hello %s: got %v, want exit error\n%s", strings.Join(c.args, " "), err, out)
+			code, stdout, stderr := run(c.args)
+			if code != 2 {
+				t.Errorf("Run(%q): exit code %d, want 2\n%s", c.args, code, stdout+stderr)
 			}
-			if exit.ExitCode() != 2 {
-				t.Errorf("hello %s: exit code %d, want 2\n%s", strings.Join(c.args, " "), exit.ExitCode(), out)
-			}
-			if got := string(out); !strings.Contains(got, "usage: hello") {
-				t.Errorf("hello %s == %q, want usage", strings.Join(c.args, " "), got)
+			if got := stdout + stderr; !strings.Contains(got, "usage: hello") {
+				t.Errorf("Run(%q) == %q, want usage", c.args, got)
 			}
 		})
 	}
@@ -308,41 +299,33 @@ func TestNamesFromFile(t *testing.T) {
 		{"empty file greets the world", []string{"-f", write("empty.txt", "")}, "", "Hello, world!"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			cmd := exec.Command(helloBin, c.args...)
-			cmd.Stdin = strings.NewReader(c.stdin)
-			out, err := cmd.CombinedOutput()
-			if err != nil {
-				t.Fatalf("hello %s: %v\n%s", strings.Join(c.args, " "), err, out)
+			restore := setStdin(t, c.stdin)
+			defer restore()
+			code, stdout, stderr := run(c.args)
+			if code != 0 {
+				t.Fatalf("Run(%q): exit code %d, want 0\nstderr: %s", c.args, code, stderr)
 			}
-			got := strings.TrimSpace(string(out))
+			got := strings.TrimSpace(stdout)
 			if got != c.want {
-				t.Errorf("hello %s == %q, want %q", strings.Join(c.args, " "), got, c.want)
+				t.Errorf("Run(%q) == %q, want %q", c.args, got, c.want)
 			}
 		})
 	}
 }
 
 func TestMissingFile(t *testing.T) {
-	// A missing file is an error: the program exits non-zero, greets
+	// A missing file is an error: the function exits non-zero, greets
 	// nothing on stdout, and says which file it could not read on stderr.
 	missing := filepath.Join(t.TempDir(), "missing.txt")
-	var stdout, stderr bytes.Buffer
-	cmd := exec.Command(helloBin, "-f", missing)
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	err := cmd.Run()
-	var exit *exec.ExitError
-	if !errors.As(err, &exit) {
-		t.Fatalf("hello -f %s: got %v, want exit error", missing, err)
+	code, stdout, stderr := run([]string{"-f", missing})
+	if code == 0 {
+		t.Fatalf("Run(-f %s): exit code 0, want non-zero", missing)
 	}
-	if exit.ExitCode() == 0 {
-		t.Errorf("hello -f %s: exit code %d, want non-zero", missing, exit.ExitCode())
+	if stdout != "" {
+		t.Errorf("Run(-f %s): stdout == %q, want empty", missing, stdout)
 	}
-	if got := stdout.String(); got != "" {
-		t.Errorf("hello -f %s: stdout == %q, want empty", missing, got)
-	}
-	if got := stderr.String(); !strings.Contains(got, filepath.Base(missing)) {
-		t.Errorf("hello -f %s: stderr == %q, want it to mention the file", missing, got)
+	if !strings.Contains(stderr, filepath.Base(missing)) {
+		t.Errorf("Run(-f %s): stderr == %q, want it to mention the file", missing, stderr)
 	}
 }
 
@@ -353,12 +336,12 @@ func TestEmptyNameInFile(t *testing.T) {
 	if err := os.WriteFile(path, []byte("ann\n\nbob\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	out, err := exec.Command(helloBin, "-f", path).CombinedOutput()
-	if err == nil {
-		t.Fatalf("hello -f %s succeeded, want error\n%s", path, out)
+	code, stdout, stderr := run([]string{"-f", path})
+	if code == 0 {
+		t.Fatalf("Run(-f %s) succeeded, want error\n%s", path, stdout+stderr)
 	}
-	if got := string(out); !strings.Contains(got, `invalid name ""`) {
-		t.Errorf("hello -f %s == %q, want error containing %q", path, got, `invalid name ""`)
+	if !strings.Contains(stderr, `invalid name ""`) {
+		t.Errorf("Run(-f %s) stderr == %q, want error containing %q", path, stderr, `invalid name ""`)
 	}
 }
 
@@ -371,16 +354,12 @@ func TestInvalidMax(t *testing.T) {
 		{"not a number", []string{"-max", "x", "ann"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			out, err := exec.Command(helloBin, c.args...).CombinedOutput()
-			var exit *exec.ExitError
-			if !errors.As(err, &exit) {
-				t.Fatalf("hello %s: got %v, want exit error\n%s", strings.Join(c.args, " "), err, out)
+			code, stdout, stderr := run(c.args)
+			if code != 2 {
+				t.Errorf("Run(%q): exit code %d, want 2\n%s", c.args, code, stdout+stderr)
 			}
-			if exit.ExitCode() != 2 {
-				t.Errorf("hello %s: exit code %d, want 2\n%s", strings.Join(c.args, " "), exit.ExitCode(), out)
-			}
-			if got := string(out); !strings.Contains(got, "usage: hello") {
-				t.Errorf("hello %s == %q, want usage", strings.Join(c.args, " "), got)
+			if got := stdout + stderr; !strings.Contains(got, "usage: hello") {
+				t.Errorf("Run(%q) == %q, want usage", c.args, got)
 			}
 		})
 	}

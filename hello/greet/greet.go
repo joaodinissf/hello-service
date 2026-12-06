@@ -1,0 +1,297 @@
+// Copyright 2023 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+// Package greet implements the hello command's greeting logic.
+//
+// It is a hello, world program, demonstrating
+// how to write a simple command-line program.
+//
+// Usage:
+//
+//	hello [options] [name...]
+//
+// The options are:
+//
+//	-g greeting
+//		Greet with the given greeting, instead of "Hello".
+//
+//	-n count
+//		Print the greeting `count` times. The default is 1.
+//
+//	-max count
+//		Greet at most `count` names. By default, all names are greeted.
+//		The names are taken in the order given, or in alphabetical
+//		order when -s is set.
+//
+//	-f file
+//		Read names from `file`, one per line. A `file` of "-" means
+//		standard input.
+//
+//	-r
+//		Greet in reverse.
+//
+//	-s
+//		Greet the names in alphabetical order. The names are sorted
+//		before -max limits them, so -max keeps the first names
+//		alphabetically.
+//
+//	-u
+//		Greet in upper case.
+//
+//	-c
+//		Print the greeting in green. hello writes the ANSI colour
+//		codes itself, so no colour library is used. Not applied to
+//		the JSON output.
+//
+//	-json
+//		Print the greetings as JSON instead of lines.
+//
+// By default, hello greets the world.
+// If names are specified, hello greets every name, one line each,
+// in the order given. A repeated name is greeted once, keeping the
+// first occurrence's position; names that differ only in letter case
+// are different names. The -s flag greets them in alphabetical order
+// instead, sorting before -max limits them. The options apply to every
+// name.
+//
+// The -f flag reads names from a file as well, one per line; -f -
+// reads them from standard input. Argument names are greeted before
+// file names.
+package greet
+
+import (
+	"bufio"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"os"
+	"sort"
+	"strings"
+
+	"golang.org/x/example/hello/reverse"
+)
+
+// Run runs the hello command with the given arguments, not including the
+// program name. It writes greetings to stdout and errors and usage to stderr,
+// reads names from standard input when -f is "-", and returns the process exit
+// code.
+func Run(args []string, stdout, stderr io.Writer) int {
+	// Configure logging so errors read like a command-line program's.
+	logger := log.New(stderr, "hello: ", 0)
+
+	fs := flag.NewFlagSet("hello", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() {
+		fmt.Fprintf(stderr, "usage: hello [options] [name...]\n")
+		fs.PrintDefaults()
+	}
+
+	greeting := fs.String("g", "Hello", "Greet with `greeting`")
+	countFlag := fs.Int("n", 1, "Print the greeting `count` times")
+	maxFlag := fs.Int("max", 0, "Greet at most `count` names")
+	fileFlag := fs.String("f", "", "Read names from `file`, one per line; - means standard input")
+	reverseFlag := fs.Bool("r", false, "Greet in reverse")
+	sortFlag := fs.Bool("s", false, "Greet the names in alphabetical order")
+	upperFlag := fs.Bool("u", false, "Greet in upper case")
+	colourFlag := fs.Bool("c", false, "Print the greeting in green")
+	jsonFlag := fs.Bool("json", false, "Print the greetings as JSON")
+
+	// Parse flags. On a parse error the flag set has already written the
+	// message and usage to stderr, so just report the exit code.
+	if err := fs.Parse(args); err != nil {
+		if err == flag.ErrHelp {
+			return 0
+		}
+		return 2
+	}
+
+	// Parse and validate the argument names.
+	names := fs.Args()
+	for _, name := range names {
+		if name == "" { // hello '' is an error
+			logger.Printf("invalid name %q", name)
+			return 1
+		}
+	}
+	// Read names from the file, after the argument names. A missing file
+	// is an error, so nothing is greeted.
+	fileNames, err := readNames(*fileFlag)
+	if err != nil {
+		logger.Print(err)
+		return 1
+	}
+	for _, name := range fileNames {
+		if name == "" { // a blank line in the file is an error, like hello ''
+			logger.Printf("invalid name %q", name)
+			return 1
+		}
+	}
+	names = append(names, fileNames...)
+	if len(names) == 0 {
+		names = []string{"world"}
+	}
+	// Drop repeated names before -max, so a name given more than once is
+	// greeted once and does not use up a -max slot.
+	names = uniqueNames(names)
+	// Sort before -max, so the names -max keeps are the first in
+	// alphabetical order, not the first given.
+	if *sortFlag {
+		sort.Strings(names)
+	}
+	greet := *greeting
+	if greet == "" { // hello -g '' is an error
+		logger.Printf("invalid greeting %q", greet)
+		return 1
+	}
+	count := *countFlag
+	if count < 1 { // hello -n 0 is an error
+		logger.Printf("invalid count %d", count)
+		fs.Usage()
+		return 2
+	}
+	max := *maxFlag
+	maxSet := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "max" {
+			maxSet = true
+		}
+	})
+	if maxSet {
+		if max < 0 { // hello -max -1 is an error
+			logger.Printf("invalid max %d", max)
+			fs.Usage()
+			return 2
+		}
+		if len(names) > max {
+			names = names[:max]
+		}
+	}
+
+	// Run actual logic.
+	opts := options{reverse: *reverseFlag, upper: *upperFlag, colour: *colourFlag}
+	if *jsonFlag {
+		// Emit a single JSON array so the whole output is valid JSON,
+		// whatever the number of names (including none).
+		greetings := []jsonGreeting{}
+		for _, name := range names {
+			greetPart, namePart := greetingParts(greet, name, opts)
+			for i := 0; i < count; i++ {
+				greetings = append(greetings, jsonGreeting{Greeting: greetPart, Name: namePart})
+			}
+		}
+		if err := json.NewEncoder(stdout).Encode(greetings); err != nil {
+			logger.Printf("invalid JSON output: %v", err)
+			return 1
+		}
+		return 0
+	}
+	for _, name := range names {
+		line := greetingLine(greet, name, opts)
+		for i := 0; i < count; i++ {
+			fmt.Fprintln(stdout, line)
+		}
+	}
+	return 0
+}
+
+// options are the per-line formatting options that greetingLine applies.
+type options struct {
+	reverse bool
+	upper   bool
+	colour  bool
+}
+
+// green wraps s in the ANSI escape codes that print it in green and reset the
+// colour afterwards. hello writes the codes itself, so it needs no colour
+// library and go.mod stays free of dependencies.
+func green(s string) string {
+	return "\x1b[32m" + s + "\x1b[0m"
+}
+
+// jsonGreeting is the JSON form of one greeting: the greeting and the name,
+// after the -r and -u options have been applied, in that order.
+type jsonGreeting struct {
+	Greeting string `json:"greeting"`
+	Name     string `json:"name"`
+}
+
+// greetingParts returns the greeting and the name as formatted by the options,
+// reverse (-r) and upper-case (-u) both parts, in that order.
+func greetingParts(greeting, name string, opts options) (string, string) {
+	if opts.reverse {
+		greeting = reverse.String(greeting)
+	}
+	if opts.upper {
+		greeting = strings.ToUpper(greeting)
+	}
+	if opts.reverse {
+		name = reverse.String(name)
+	}
+	if opts.upper {
+		name = strings.ToUpper(name)
+	}
+	return greeting, name
+}
+
+// greetingLine returns the greeting line for name: the greeting and the name
+// formatted as "greeting, name!". The options reverse (-r) and upper-case (-u)
+// both parts, in that order. The colour option (-c) wraps the whole line in
+// green ANSI escape codes.
+func greetingLine(greeting, name string, opts options) string {
+	greeting, name = greetingParts(greeting, name, opts)
+	line := fmt.Sprintf("%s, %s!", greeting, name)
+	if opts.colour {
+		line = green(line)
+	}
+	return line
+}
+
+// uniqueNames returns the names with repeats removed, keeping the first
+// occurrence's position, so a name given more than once is greeted once.
+// Names are compared exactly: names that differ only in letter case are
+// different names.
+func uniqueNames(names []string) []string {
+	seen := make(map[string]bool, len(names))
+	unique := make([]string, 0, len(names))
+	for _, name := range names {
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		unique = append(unique, name)
+	}
+	return unique
+}
+
+// readNames returns the names in the file named by path, one per line.
+// A path of "-" means standard input. A trailing carriage return is dropped,
+// so a file with Windows line endings reads like one with Unix line endings.
+// The path "" means no file was given and no names are read.
+func readNames(path string) ([]string, error) {
+	if path == "" {
+		return nil, nil
+	}
+	var r io.Reader
+	if path == "-" {
+		r = os.Stdin
+	} else {
+		f, err := os.Open(path)
+		if err != nil {
+			return nil, err
+		}
+		defer f.Close()
+		r = f
+	}
+	var names []string
+	sc := bufio.NewScanner(r)
+	for sc.Scan() {
+		names = append(names, strings.TrimSuffix(sc.Text(), "\r"))
+	}
+	if err := sc.Err(); err != nil {
+		return nil, err
+	}
+	return names, nil
+}
