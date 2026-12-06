@@ -71,6 +71,10 @@ func TestGreeting(t *testing.T) {
 		{"repeated with count", []string{"-n", "2", "ada", "ada"}, "Hello, ada!\nHello, ada!"},
 		{"repeated with max", []string{"-max", "2", "ada", "ada", "bob"}, "Hello, ada!\nHello, bob!"},
 		{"repeated with sort", []string{"-s", "cat", "ann", "ann", "bob"}, "Hello, ann!\nHello, bob!\nHello, cat!"},
+		{"colour", []string{"-c", "Drive"}, "\x1b[32mHello, Drive!\x1b[0m"},
+		{"colour upper", []string{"-c", "-u", "Drive"}, "\x1b[32mHELLO, DRIVE!\x1b[0m"},
+		{"colour reverse", []string{"-c", "-r", "Drive"}, "\x1b[32molleH, evirD!\x1b[0m"},
+		{"colour several", []string{"-c", "ann", "bob"}, "\x1b[32mHello, ann!\x1b[0m\n\x1b[32mHello, bob!\x1b[0m"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			out, err := exec.Command("go", append([]string{"run", "."}, c.args...)...).CombinedOutput()
@@ -101,6 +105,8 @@ func TestGreetingLine(t *testing.T) {
 		{"multi-byte reverse", "Hello", "Zoë", options{reverse: true}, "olleH, ëoZ!"},
 		{"multi-byte upper reverse", "Hello", "Zoë", options{reverse: true, upper: true}, "OLLEH, ËOZ!"},
 		{"custom greeting", "Hi", "Drive", options{}, "Hi, Drive!"},
+		{"colour", "Hello", "Drive", options{colour: true}, "\x1b[32mHello, Drive!\x1b[0m"},
+		{"colour upper", "Hello", "Drive", options{colour: true, upper: true}, "\x1b[32mHELLO, DRIVE!\x1b[0m"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			got := greetingLine(c.greeting, c.who, c.opts)
@@ -164,6 +170,8 @@ func TestJSON(t *testing.T) {
 		{"repeated with max", []string{"-json", "-max", "2", "ada", "ada", "bob"}, []jsonGreeting{{"Hello", "ada"}, {"Hello", "bob"}}},
 		{"file", []string{"-json", "-f", namesFile}, []jsonGreeting{{"Hello", "ann"}, {"Hello", "bob"}}},
 		{"argument names first", []string{"-json", "-f", namesFile, "zed"}, []jsonGreeting{{"Hello", "zed"}, {"Hello", "ann"}, {"Hello", "bob"}}},
+		{"colour ignored", []string{"-json", "-c", "Drive"}, []jsonGreeting{{"Hello", "Drive"}}},
+		{"colour ignored with upper", []string{"-json", "-c", "-u", "Drive"}, []jsonGreeting{{"HELLO", "DRIVE"}}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			out, err := exec.Command("go", append([]string{"run", "."}, c.args...)...).CombinedOutput()

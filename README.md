@@ -79,5 +79,6 @@ at all.
 | `-r` | Reverse the greeting and the name. | off | `go run . -r Drive` prints `olleH, evirD!` |
 | `-s` | Greet the names in alphabetical order instead of the order given. Applied before `-max`, so `-max` keeps the first names alphabetically. | off | `go run . -s cat ann bob` prints `Hello, ann!`, `Hello, bob!`, `Hello, cat!`; `go run . -s -max 2 cat ann bob` prints `Hello, ann!`, `Hello, bob!` |
 | `-u` | Upper-case the greeting and the name. | off | `go run . -u Drive` prints `HELLO, DRIVE!` |
+| `-c` | Print each greeting line in green. hello writes the ANSI colour codes itself, so no colour library is used and `go.mod` lists no dependencies. Not applied to `-json` output, which stays plain. | off | `go run . -c Drive` prints `Hello, Drive!` in green |
 | `-json` | Print the greetings as a JSON array of objects with `greeting` and `name`, instead of lines. A single greeting is still an array, and `-max 0` prints `[]`, so the output is always valid JSON. The other flags apply as before. | off | `go run . -json Drive` prints `[{"greeting":"Hello","name":"Drive"}]` |
 | `-f file` | Read names from `file`, one per line, and greet them after any names given as arguments. `-f -` reads them from standard input. A file that cannot be read is an error. | none | `go run . -f names.txt` greets every name in `names.txt` |
