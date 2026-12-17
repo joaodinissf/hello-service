@@ -101,8 +101,21 @@ func TestGreeting(t *testing.T) {
 		{"portuguese max", []string{"-pt", "-max", "1", "ana", "bob"}, "Olá, ana!"},
 		{"portuguese sort", []string{"-pt", "-s", "cat", "ann", "bob"}, "Olá, ann!\nOlá, bob!\nOlá, cat!"},
 		{"portuguese colour", []string{"-pt", "-c", "ana"}, "\x1b[32mOlá, ana!\x1b[0m"},
+		{"french", []string{"-fr", "ana"}, "Bonjour, ana!"},
+		{"french default name", []string{"-fr"}, "Bonjour, world!"},
+		{"french custom g wins", []string{"-fr", "-g", "Hi", "ana"}, "Hi, ana!"},
+		{"french g wins whatever the order", []string{"-g", "Hi", "-fr", "ana"}, "Hi, ana!"},
+		{"french reverse", []string{"-fr", "-r", "ana"}, "ruojnoB, ana!"},
+		{"french upper", []string{"-fr", "-u", "ana"}, "BONJOUR, ANA!"},
+		{"french upper reverse", []string{"-fr", "-u", "-r", "ana"}, "RUOJNOB, ANA!"},
+		{"french count", []string{"-fr", "-n", "2", "ana"}, "Bonjour, ana!\nBonjour, ana!"},
+		{"french max", []string{"-fr", "-max", "1", "ana", "bob"}, "Bonjour, ana!"},
+		{"french sort", []string{"-fr", "-s", "cat", "ann", "bob"}, "Bonjour, ann!\nBonjour, bob!\nBonjour, cat!"},
+		{"french colour", []string{"-fr", "-c", "ana"}, "\x1b[32mBonjour, ana!\x1b[0m"},
 		{"portuguese false leaves spanish", []string{"-pt=false", "-es", "ana"}, "Hola, ana!"},
 		{"spanish false leaves portuguese", []string{"-es=false", "-pt", "ana"}, "Olá, ana!"},
+		{"french false leaves spanish", []string{"-fr=false", "-es", "ana"}, "Hola, ana!"},
+		{"french false leaves portuguese", []string{"-fr=false", "-pt", "ana"}, "Olá, ana!"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			code, stdout, stderr := run(c.args)
@@ -206,6 +219,9 @@ func TestJSON(t *testing.T) {
 		{"portuguese", []string{"-json", "-pt", "ana"}, []jsonGreeting{{"Olá", "ana"}}},
 		{"portuguese custom g wins", []string{"-json", "-pt", "-g", "Hi", "ana"}, []jsonGreeting{{"Hi", "ana"}}},
 		{"portuguese upper", []string{"-json", "-pt", "-u", "ana"}, []jsonGreeting{{"OLÁ", "ANA"}}},
+		{"french", []string{"-json", "-fr", "ana"}, []jsonGreeting{{"Bonjour", "ana"}}},
+		{"french custom g wins", []string{"-json", "-fr", "-g", "Hi", "ana"}, []jsonGreeting{{"Hi", "ana"}}},
+		{"french upper", []string{"-json", "-fr", "-u", "ana"}, []jsonGreeting{{"BONJOUR", "ANA"}}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			code, stdout, stderr := run(c.args)
@@ -329,6 +345,7 @@ func TestNamesFromFile(t *testing.T) {
 		{"empty file greets the world", []string{"-f", write("empty.txt", "")}, "", "Hello, world!"},
 		{"spanish applies", []string{"-es", "-f", names}, "", "Hola, ann!\nHola, bob!"},
 		{"portuguese applies", []string{"-pt", "-f", names}, "", "Olá, ann!\nOlá, bob!"},
+		{"french applies", []string{"-fr", "-f", names}, "", "Bonjour, ann!\nBonjour, bob!"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			restore := setStdin(t, c.stdin)
@@ -397,7 +414,7 @@ func TestInvalidMax(t *testing.T) {
 	}
 }
 
-// TestPortugueseSpanishConflict covers the one flag pair that is an error:
+// TestPortugueseSpanishConflict covers the Spanish/Portuguese pair:
 // -pt and -es name two languages, so giving both is refused with exit code 2
 // and no greeting on stdout. This holds even when -g is also given: -g wins
 // over a single language flag, not over the conflict, and the same error is
@@ -423,6 +440,43 @@ func TestPortugueseSpanishConflict(t *testing.T) {
 			}
 			if !strings.Contains(stderr, "cannot use -pt with -es") {
 				t.Errorf("Run(%q): stderr == %q, want error containing %q", c.args, stderr, "cannot use -pt with -es")
+			}
+		})
+	}
+}
+
+// TestFrenchLanguageConflict covers the language pairs that involve -fr:
+// -fr cannot be combined with -es or -pt, so giving both is refused with exit
+// code 2 and no greeting on stdout, even when -g is also given. The error
+// names the pair. When all three languages are enabled, the original
+// Spanish/Portuguese error is kept.
+func TestFrenchLanguageConflict(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"fr then es", []string{"-fr", "-es", "ana"}, "cannot use -fr with -es"},
+		{"es then fr", []string{"-es", "-fr", "ana"}, "cannot use -fr with -es"},
+		{"fr then pt", []string{"-fr", "-pt", "ana"}, "cannot use -fr with -pt"},
+		{"pt then fr", []string{"-pt", "-fr", "ana"}, "cannot use -fr with -pt"},
+		{"fr, es and g", []string{"-fr", "-es", "-g", "Hi", "ana"}, "cannot use -fr with -es"},
+		{"fr, pt and g", []string{"-fr", "-pt", "-g", "Hi", "ana"}, "cannot use -fr with -pt"},
+		{"fr and es explicitly true", []string{"-fr=true", "-es=true", "ana"}, "cannot use -fr with -es"},
+		{"fr and pt explicitly true", []string{"-fr=true", "-pt=true", "ana"}, "cannot use -fr with -pt"},
+		{"all three", []string{"-fr", "-es", "-pt", "ana"}, "cannot use -pt with -es"},
+		{"all three with g", []string{"-g", "Hi", "-fr", "-es", "-pt", "ana"}, "cannot use -pt with -es"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			code, stdout, stderr := run(c.args)
+			if code != 2 {
+				t.Errorf("Run(%q): exit code %d, want 2", c.args, code)
+			}
+			if stdout != "" {
+				t.Errorf("Run(%q): stdout == %q, want empty", c.args, stdout)
+			}
+			if !strings.Contains(stderr, c.want) {
+				t.Errorf("Run(%q): stderr == %q, want error containing %q", c.args, stderr, c.want)
 			}
 		})
 	}
