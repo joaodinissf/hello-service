@@ -90,6 +90,19 @@ func TestGreeting(t *testing.T) {
 		{"spanish max", []string{"-es", "-max", "1", "ana", "bob"}, "Hola, ana!"},
 		{"spanish sort", []string{"-es", "-s", "cat", "ann", "bob"}, "Hola, ann!\nHola, bob!\nHola, cat!"},
 		{"spanish colour", []string{"-es", "-c", "ana"}, "\x1b[32mHola, ana!\x1b[0m"},
+		{"portuguese", []string{"-pt", "ana"}, "Olá, ana!"},
+		{"portuguese default name", []string{"-pt"}, "Olá, world!"},
+		{"portuguese custom g wins", []string{"-pt", "-g", "Hi", "ana"}, "Hi, ana!"},
+		{"portuguese g wins whatever the order", []string{"-g", "Hi", "-pt", "ana"}, "Hi, ana!"},
+		{"portuguese reverse", []string{"-pt", "-r", "ana"}, "álO, ana!"},
+		{"portuguese upper", []string{"-pt", "-u", "ana"}, "OLÁ, ANA!"},
+		{"portuguese upper reverse", []string{"-pt", "-u", "-r", "ana"}, "ÁLO, ANA!"},
+		{"portuguese count", []string{"-pt", "-n", "2", "ana"}, "Olá, ana!\nOlá, ana!"},
+		{"portuguese max", []string{"-pt", "-max", "1", "ana", "bob"}, "Olá, ana!"},
+		{"portuguese sort", []string{"-pt", "-s", "cat", "ann", "bob"}, "Olá, ann!\nOlá, bob!\nOlá, cat!"},
+		{"portuguese colour", []string{"-pt", "-c", "ana"}, "\x1b[32mOlá, ana!\x1b[0m"},
+		{"portuguese false leaves spanish", []string{"-pt=false", "-es", "ana"}, "Hola, ana!"},
+		{"spanish false leaves portuguese", []string{"-es=false", "-pt", "ana"}, "Olá, ana!"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			code, stdout, stderr := run(c.args)
@@ -190,6 +203,9 @@ func TestJSON(t *testing.T) {
 		{"spanish", []string{"-json", "-es", "ana"}, []jsonGreeting{{"Hola", "ana"}}},
 		{"spanish custom g wins", []string{"-json", "-es", "-g", "Hi", "ana"}, []jsonGreeting{{"Hi", "ana"}}},
 		{"spanish upper", []string{"-json", "-es", "-u", "ana"}, []jsonGreeting{{"HOLA", "ANA"}}},
+		{"portuguese", []string{"-json", "-pt", "ana"}, []jsonGreeting{{"Olá", "ana"}}},
+		{"portuguese custom g wins", []string{"-json", "-pt", "-g", "Hi", "ana"}, []jsonGreeting{{"Hi", "ana"}}},
+		{"portuguese upper", []string{"-json", "-pt", "-u", "ana"}, []jsonGreeting{{"OLÁ", "ANA"}}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			code, stdout, stderr := run(c.args)
@@ -312,6 +328,7 @@ func TestNamesFromFile(t *testing.T) {
 		{"argument name also in file keeps its place", []string{"-f", names, "bob"}, "", "Hello, bob!\nHello, ann!"},
 		{"empty file greets the world", []string{"-f", write("empty.txt", "")}, "", "Hello, world!"},
 		{"spanish applies", []string{"-es", "-f", names}, "", "Hola, ann!\nHola, bob!"},
+		{"portuguese applies", []string{"-pt", "-f", names}, "", "Olá, ann!\nOlá, bob!"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			restore := setStdin(t, c.stdin)
@@ -375,6 +392,37 @@ func TestInvalidMax(t *testing.T) {
 			}
 			if got := stdout + stderr; !strings.Contains(got, "usage: hello") {
 				t.Errorf("Run(%q) == %q, want usage", c.args, got)
+			}
+		})
+	}
+}
+
+// TestPortugueseSpanishConflict covers the one flag pair that is an error:
+// -pt and -es name two languages, so giving both is refused with exit code 2
+// and no greeting on stdout. This holds even when -g is also given: -g wins
+// over a single language flag, not over the conflict, and the same error is
+// reported whatever order the flags are given in.
+func TestPortugueseSpanishConflict(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		args []string
+	}{
+		{"pt then es", []string{"-pt", "-es", "ana"}},
+		{"es then pt", []string{"-es", "-pt", "ana"}},
+		{"pt, es and g", []string{"-pt", "-es", "-g", "Hi", "ana"}},
+		{"g, pt and es", []string{"-g", "Hi", "-pt", "-es", "ana"}},
+		{"pt and es explicitly true", []string{"-pt=true", "-es=true", "ana"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			code, stdout, stderr := run(c.args)
+			if code != 2 {
+				t.Errorf("Run(%q): exit code %d, want 2", c.args, code)
+			}
+			if stdout != "" {
+				t.Errorf("Run(%q): stdout == %q, want empty", c.args, stdout)
+			}
+			if !strings.Contains(stderr, "cannot use -pt with -es") {
+				t.Errorf("Run(%q): stderr == %q, want error containing %q", c.args, stderr, "cannot use -pt with -es")
 			}
 		})
 	}

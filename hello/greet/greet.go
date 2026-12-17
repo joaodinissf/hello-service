@@ -18,7 +18,11 @@
 //
 //	-es
 //		Greet in Spanish: "Hola" instead of "Hello". If -g is also
-//		given, -g wins.
+//		given, -g wins. Cannot be combined with -pt.
+//
+//	-pt
+//		Greet in Portuguese: "Olá" instead of "Hello". If -g is
+//		also given, -g wins. Cannot be combined with -es.
 //
 //	-n count
 //		Print the greeting `count` times. The default is 1.
@@ -94,7 +98,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	greeting := fs.String("g", "Hello", "Greet with `greeting`")
-	spanishFlag := fs.Bool("es", false, `Greet in Spanish: "Hola" instead of "Hello"; -g wins if both are given`)
+	spanishFlag := fs.Bool("es", false, `Greet in Spanish: "Hola" instead of "Hello"; -g wins if both are given; cannot be used with -pt`)
+	portugueseFlag := fs.Bool("pt", false, `Greet in Portuguese: "Olá" instead of "Hello"; -g wins if both are given; cannot be used with -es`)
 	countFlag := fs.Int("n", 1, "Print the greeting `count` times")
 	maxFlag := fs.Int("max", 0, "Greet at most `count` names")
 	fileFlag := fs.String("f", "", "Read names from `file`, one per line; - means standard input")
@@ -110,6 +115,16 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		if err == flag.ErrHelp {
 			return 0
 		}
+		return 2
+	}
+
+	// -es and -pt name two languages and cannot be combined. The conflict
+	// is decided by the parsed values, not by whether the flags were
+	// mentioned, so an explicit -pt=false or -es=false does not count.
+	// It is an error whenever both are true, even when -g is also given:
+	// -g wins over a single language flag, not over the conflict.
+	if *spanishFlag && *portugueseFlag {
+		logger.Printf("cannot use -pt with -es")
 		return 2
 	}
 
@@ -146,11 +161,15 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	if *sortFlag {
 		sort.Strings(names)
 	}
-	// -es greets in Spanish, but an explicit -g wins over it, whatever
-	// order the two flags are given in.
+	// -es and -pt greet in Spanish and Portuguese, but an explicit -g
+	// wins over either one, whatever order the flags are given in. The
+	// two language flags cannot be combined, which was checked above.
 	greet := *greeting
 	if *spanishFlag {
 		greet = "Hola"
+	}
+	if *portugueseFlag {
+		greet = "Olá"
 	}
 	fs.Visit(func(f *flag.Flag) {
 		if f.Name == "g" {
