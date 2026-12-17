@@ -18,19 +18,27 @@
 //
 //	-es
 //		Greet in Spanish: "Hola" instead of "Hello". If -g is also
-//		given, -g wins. Cannot be combined with -pt, -fr or -it.
+//		given, -g wins. Cannot be combined with -pt, -fr, -it or -de.
 //
 //	-pt
 //		Greet in Portuguese: "Olá" instead of "Hello". If -g is
-//		also given, -g wins. Cannot be combined with -es, -fr or -it.
+//		also given, -g wins. Cannot be combined with -es, -fr, -it
+//		or -de.
 //
 //	-fr
 //		Greet in French: "Bonjour" instead of "Hello". If -g is
-//		also given, -g wins. Cannot be combined with -es, -pt or -it.
+//		also given, -g wins. Cannot be combined with -es, -pt, -it
+//		or -de.
 //
 //	-it
 //		Greet in Italian: "Ciao" instead of "Hello". If -g is
-//		also given, -g wins. Cannot be combined with -es, -pt or -fr.
+//		also given, -g wins. Cannot be combined with -es, -pt, -fr
+//		or -de.
+//
+//	-de
+//		Greet in German: "Hallo" instead of "Hello". If -g is
+//		also given, -g wins. Cannot be combined with -es, -pt, -fr
+//		or -it.
 //
 //	-n count
 //		Print the greeting `count` times. The default is 1.
@@ -106,10 +114,11 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	greeting := fs.String("g", "Hello", "Greet with `greeting`")
-	spanishFlag := fs.Bool("es", false, `Greet in Spanish: "Hola" instead of "Hello"; -g wins if both are given; cannot be used with -pt, -fr or -it`)
-	portugueseFlag := fs.Bool("pt", false, `Greet in Portuguese: "Olá" instead of "Hello"; -g wins if both are given; cannot be used with -es, -fr or -it`)
-	frenchFlag := fs.Bool("fr", false, `Greet in French: "Bonjour" instead of "Hello"; -g wins if both are given; cannot be used with -es, -pt or -it`)
-	italianFlag := fs.Bool("it", false, `Greet in Italian: "Ciao" instead of "Hello"; -g wins if both are given; cannot be used with -es, -pt or -fr`)
+	spanishFlag := fs.Bool("es", false, `Greet in Spanish: "Hola" instead of "Hello"; -g wins if both are given; cannot be used with -pt, -fr, -it or -de`)
+	portugueseFlag := fs.Bool("pt", false, `Greet in Portuguese: "Olá" instead of "Hello"; -g wins if both are given; cannot be used with -es, -fr, -it or -de`)
+	frenchFlag := fs.Bool("fr", false, `Greet in French: "Bonjour" instead of "Hello"; -g wins if both are given; cannot be used with -es, -pt, -it or -de`)
+	italianFlag := fs.Bool("it", false, `Greet in Italian: "Ciao" instead of "Hello"; -g wins if both are given; cannot be used with -es, -pt, -fr or -de`)
+	germanFlag := fs.Bool("de", false, `Greet in German: "Hallo" instead of "Hello"; -g wins if both are given; cannot be used with -es, -pt, -fr or -it`)
 	countFlag := fs.Int("n", 1, "Print the greeting `count` times")
 	maxFlag := fs.Int("max", 0, "Greet at most `count` names")
 	fileFlag := fs.String("f", "", "Read names from `file`, one per line; - means standard input")
@@ -128,7 +137,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	// The language flags -es, -pt, -fr and -it cannot be combined. The
+	// The language flags -es, -pt, -fr, -it and -de cannot be combined. The
 	// conflict is decided by the parsed values, not by whether the flags
 	// were mentioned, so an explicit -pt=false or -es=false does not count.
 	// It is an error whenever two are true, even when -g is also given:
@@ -136,7 +145,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	// -es and -pt are both set, including when several languages are set,
 	// the error is the original Spanish/Portuguese one. The pairs that
 	// involve -fr are checked next, so those errors are kept too; the
-	// pairs that involve -it are checked last.
+	// pairs that involve -it are checked after them, and the pairs that
+	// involve -de are checked last, following the same pattern.
 	if *spanishFlag && *portugueseFlag {
 		logger.Printf("cannot use -pt with -es")
 		return 2
@@ -159,6 +169,22 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 	if *italianFlag && *frenchFlag {
 		logger.Printf("cannot use -it with -fr")
+		return 2
+	}
+	if *germanFlag && *spanishFlag {
+		logger.Printf("cannot use -de with -es")
+		return 2
+	}
+	if *germanFlag && *portugueseFlag {
+		logger.Printf("cannot use -de with -pt")
+		return 2
+	}
+	if *germanFlag && *frenchFlag {
+		logger.Printf("cannot use -de with -fr")
+		return 2
+	}
+	if *germanFlag && *italianFlag {
+		logger.Printf("cannot use -de with -it")
 		return 2
 	}
 
@@ -195,10 +221,10 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	if *sortFlag {
 		sort.Strings(names)
 	}
-	// -es, -pt, -fr and -it greet in Spanish, Portuguese, French and
-	// Italian, but an explicit -g wins over any one of them, whatever order
-	// the flags are given in. The language flags cannot be combined, which
-	// was checked above.
+	// -es, -pt, -fr, -it and -de greet in Spanish, Portuguese, French,
+	// Italian and German, but an explicit -g wins over any one of them,
+	// whatever order the flags are given in. The language flags cannot be
+	// combined, which was checked above.
 	greet := *greeting
 	if *spanishFlag {
 		greet = "Hola"
@@ -211,6 +237,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 	if *italianFlag {
 		greet = "Ciao"
+	}
+	if *germanFlag {
+		greet = "Hallo"
 	}
 	fs.Visit(func(f *flag.Flag) {
 		if f.Name == "g" {

@@ -123,6 +123,17 @@ func TestGreeting(t *testing.T) {
 		{"italian max", []string{"-it", "-max", "1", "ana", "bob"}, "Ciao, ana!"},
 		{"italian sort", []string{"-it", "-s", "cat", "ann", "bob"}, "Ciao, ann!\nCiao, bob!\nCiao, cat!"},
 		{"italian colour", []string{"-it", "-c", "ana"}, "\x1b[32mCiao, ana!\x1b[0m"},
+		{"german", []string{"-de", "ana"}, "Hallo, ana!"},
+		{"german default name", []string{"-de"}, "Hallo, world!"},
+		{"german custom g wins", []string{"-de", "-g", "Hi", "ana"}, "Hi, ana!"},
+		{"german g wins whatever the order", []string{"-g", "Hi", "-de", "ana"}, "Hi, ana!"},
+		{"german reverse", []string{"-de", "-r", "ana"}, "ollaH, ana!"},
+		{"german upper", []string{"-de", "-u", "ana"}, "HALLO, ANA!"},
+		{"german upper reverse", []string{"-de", "-u", "-r", "ana"}, "OLLAH, ANA!"},
+		{"german count", []string{"-de", "-n", "2", "ana"}, "Hallo, ana!\nHallo, ana!"},
+		{"german max", []string{"-de", "-max", "1", "ana", "bob"}, "Hallo, ana!"},
+		{"german sort", []string{"-de", "-s", "cat", "ann", "bob"}, "Hallo, ann!\nHallo, bob!\nHallo, cat!"},
+		{"german colour", []string{"-de", "-c", "ana"}, "\x1b[32mHallo, ana!\x1b[0m"},
 		{"portuguese false leaves spanish", []string{"-pt=false", "-es", "ana"}, "Hola, ana!"},
 		{"spanish false leaves portuguese", []string{"-es=false", "-pt", "ana"}, "Olá, ana!"},
 		{"french false leaves spanish", []string{"-fr=false", "-es", "ana"}, "Hola, ana!"},
@@ -130,6 +141,10 @@ func TestGreeting(t *testing.T) {
 		{"italian false leaves spanish", []string{"-it=false", "-es", "ana"}, "Hola, ana!"},
 		{"italian false leaves portuguese", []string{"-it=false", "-pt", "ana"}, "Olá, ana!"},
 		{"italian false leaves french", []string{"-it=false", "-fr", "ana"}, "Bonjour, ana!"},
+		{"german false leaves spanish", []string{"-de=false", "-es", "ana"}, "Hola, ana!"},
+		{"german false leaves portuguese", []string{"-de=false", "-pt", "ana"}, "Olá, ana!"},
+		{"german false leaves french", []string{"-de=false", "-fr", "ana"}, "Bonjour, ana!"},
+		{"german false leaves italian", []string{"-de=false", "-it", "ana"}, "Ciao, ana!"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			code, stdout, stderr := run(c.args)
@@ -239,6 +254,9 @@ func TestJSON(t *testing.T) {
 		{"italian", []string{"-json", "-it", "ana"}, []jsonGreeting{{"Ciao", "ana"}}},
 		{"italian custom g wins", []string{"-json", "-it", "-g", "Hi", "ana"}, []jsonGreeting{{"Hi", "ana"}}},
 		{"italian upper", []string{"-json", "-it", "-u", "ana"}, []jsonGreeting{{"CIAO", "ANA"}}},
+		{"german", []string{"-json", "-de", "ana"}, []jsonGreeting{{"Hallo", "ana"}}},
+		{"german custom g wins", []string{"-json", "-de", "-g", "Hi", "ana"}, []jsonGreeting{{"Hi", "ana"}}},
+		{"german upper", []string{"-json", "-de", "-u", "ana"}, []jsonGreeting{{"HALLO", "ANA"}}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			code, stdout, stderr := run(c.args)
@@ -364,6 +382,7 @@ func TestNamesFromFile(t *testing.T) {
 		{"portuguese applies", []string{"-pt", "-f", names}, "", "Olá, ann!\nOlá, bob!"},
 		{"french applies", []string{"-fr", "-f", names}, "", "Bonjour, ann!\nBonjour, bob!"},
 		{"italian applies", []string{"-it", "-f", names}, "", "Ciao, ann!\nCiao, bob!"},
+		{"german applies", []string{"-de", "-f", names}, "", "Hallo, ann!\nHallo, bob!"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			restore := setStdin(t, c.stdin)
@@ -527,6 +546,55 @@ func TestItalianLanguageConflict(t *testing.T) {
 		{"it, fr and pt keeps fr with pt", []string{"-it", "-fr", "-pt", "ana"}, "cannot use -fr with -pt"},
 		{"all four", []string{"-it", "-fr", "-es", "-pt", "ana"}, "cannot use -pt with -es"},
 		{"all four with g", []string{"-g", "Hi", "-it", "-fr", "-es", "-pt", "ana"}, "cannot use -pt with -es"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			code, stdout, stderr := run(c.args)
+			if code != 2 {
+				t.Errorf("Run(%q): exit code %d, want 2", c.args, code)
+			}
+			if stdout != "" {
+				t.Errorf("Run(%q): stdout == %q, want empty", c.args, stdout)
+			}
+			if !strings.Contains(stderr, c.want) {
+				t.Errorf("Run(%q): stderr == %q, want error containing %q", c.args, stderr, c.want)
+			}
+		})
+	}
+}
+
+// TestGermanLanguageConflict covers the language pairs that involve -de:
+// -de cannot be combined with -es, -pt, -fr or -it, so giving both is refused
+// with exit code 2 and no greeting on stdout, even when -g is also given. The
+// error names the pair. When several languages are enabled the same errors
+// that existed before -de are kept: -fr with -es or -pt, -es with -pt, and the
+// pairs that involve -it.
+func TestGermanLanguageConflict(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"de then es", []string{"-de", "-es", "ana"}, "cannot use -de with -es"},
+		{"es then de", []string{"-es", "-de", "ana"}, "cannot use -de with -es"},
+		{"de then pt", []string{"-de", "-pt", "ana"}, "cannot use -de with -pt"},
+		{"pt then de", []string{"-pt", "-de", "ana"}, "cannot use -de with -pt"},
+		{"de then fr", []string{"-de", "-fr", "ana"}, "cannot use -de with -fr"},
+		{"fr then de", []string{"-fr", "-de", "ana"}, "cannot use -de with -fr"},
+		{"de then it", []string{"-de", "-it", "ana"}, "cannot use -de with -it"},
+		{"it then de", []string{"-it", "-de", "ana"}, "cannot use -de with -it"},
+		{"de, es and g", []string{"-de", "-es", "-g", "Hi", "ana"}, "cannot use -de with -es"},
+		{"de, pt and g", []string{"-de", "-pt", "-g", "Hi", "ana"}, "cannot use -de with -pt"},
+		{"de, fr and g", []string{"-de", "-fr", "-g", "Hi", "ana"}, "cannot use -de with -fr"},
+		{"de, it and g", []string{"-de", "-it", "-g", "Hi", "ana"}, "cannot use -de with -it"},
+		{"de and es explicitly true", []string{"-de=true", "-es=true", "ana"}, "cannot use -de with -es"},
+		{"de and pt explicitly true", []string{"-de=true", "-pt=true", "ana"}, "cannot use -de with -pt"},
+		{"de and fr explicitly true", []string{"-de=true", "-fr=true", "ana"}, "cannot use -de with -fr"},
+		{"de and it explicitly true", []string{"-de=true", "-it=true", "ana"}, "cannot use -de with -it"},
+		{"de, it and es keeps it with es", []string{"-de", "-it", "-es", "ana"}, "cannot use -it with -es"},
+		{"de, fr and es keeps fr with es", []string{"-de", "-fr", "-es", "ana"}, "cannot use -fr with -es"},
+		{"de, fr and pt keeps fr with pt", []string{"-de", "-fr", "-pt", "ana"}, "cannot use -fr with -pt"},
+		{"all five", []string{"-de", "-it", "-fr", "-es", "-pt", "ana"}, "cannot use -pt with -es"},
+		{"all five with g", []string{"-g", "Hi", "-de", "-it", "-fr", "-es", "-pt", "ana"}, "cannot use -pt with -es"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			code, stdout, stderr := run(c.args)
