@@ -74,6 +74,7 @@ at all.
 | Flag | What it does | Default | Example |
 | --- | --- | --- | --- |
 | `-g greeting` | Greet with `greeting` instead of `Hello`. An empty greeting is an error. | `Hello` | `go run . -g Hi ann` prints `Hi, ann!` |
+| `-es` | Greet in Spanish: `Hola` instead of `Hello`. If `-g` is also given, `-g` wins. | off | `go run . -es ana` prints `Hola, ana!`; `go run . -es -g Hi ana` prints `Hi, ana!` |
 | `-n count` | Print the greeting `count` times, for every name. A count below 1, or one that is not a number, is an error. | `1` | `go run . -n 2 ann` prints `Hello, ann!` twice |
 | `-max count` | Greet at most `count` names. Names are taken in the order given, or in alphabetical order with `-s`; repeats are removed first, so a repeated name does not use up a slot. `-max 0` greets none; a negative count is an error. | all names | `go run . -max 2 ann bob cat` prints `Hello, ann!` and `Hello, bob!` |
 | `-r` | Reverse the greeting and the name. | off | `go run . -r Drive` prints `olleH, evirD!` |

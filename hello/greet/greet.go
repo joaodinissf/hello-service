@@ -16,6 +16,10 @@
 //	-g greeting
 //		Greet with the given greeting, instead of "Hello".
 //
+//	-es
+//		Greet in Spanish: "Hola" instead of "Hello". If -g is also
+//		given, -g wins.
+//
 //	-n count
 //		Print the greeting `count` times. The default is 1.
 //
@@ -90,6 +94,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	greeting := fs.String("g", "Hello", "Greet with `greeting`")
+	spanishFlag := fs.Bool("es", false, `Greet in Spanish: "Hola" instead of "Hello"; -g wins if both are given`)
 	countFlag := fs.Int("n", 1, "Print the greeting `count` times")
 	maxFlag := fs.Int("max", 0, "Greet at most `count` names")
 	fileFlag := fs.String("f", "", "Read names from `file`, one per line; - means standard input")
@@ -141,7 +146,17 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	if *sortFlag {
 		sort.Strings(names)
 	}
+	// -es greets in Spanish, but an explicit -g wins over it, whatever
+	// order the two flags are given in.
 	greet := *greeting
+	if *spanishFlag {
+		greet = "Hola"
+	}
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "g" {
+			greet = *greeting
+		}
+	})
 	if greet == "" { // hello -g '' is an error
 		logger.Printf("invalid greeting %q", greet)
 		return 1

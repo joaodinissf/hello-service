@@ -79,6 +79,17 @@ func TestGreeting(t *testing.T) {
 		{"colour upper", []string{"-c", "-u", "Drive"}, "\x1b[32mHELLO, DRIVE!\x1b[0m"},
 		{"colour reverse", []string{"-c", "-r", "Drive"}, "\x1b[32molleH, evirD!\x1b[0m"},
 		{"colour several", []string{"-c", "ann", "bob"}, "\x1b[32mHello, ann!\x1b[0m\n\x1b[32mHello, bob!\x1b[0m"},
+		{"spanish", []string{"-es", "ana"}, "Hola, ana!"},
+		{"spanish default name", []string{"-es"}, "Hola, world!"},
+		{"spanish custom g wins", []string{"-es", "-g", "Hi", "ana"}, "Hi, ana!"},
+		{"spanish g wins whatever the order", []string{"-g", "Hi", "-es", "ana"}, "Hi, ana!"},
+		{"spanish reverse", []string{"-es", "-r", "ana"}, "aloH, ana!"},
+		{"spanish upper", []string{"-es", "-u", "ana"}, "HOLA, ANA!"},
+		{"spanish upper reverse", []string{"-es", "-u", "-r", "ana"}, "ALOH, ANA!"},
+		{"spanish count", []string{"-es", "-n", "2", "ana"}, "Hola, ana!\nHola, ana!"},
+		{"spanish max", []string{"-es", "-max", "1", "ana", "bob"}, "Hola, ana!"},
+		{"spanish sort", []string{"-es", "-s", "cat", "ann", "bob"}, "Hola, ann!\nHola, bob!\nHola, cat!"},
+		{"spanish colour", []string{"-es", "-c", "ana"}, "\x1b[32mHola, ana!\x1b[0m"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			code, stdout, stderr := run(c.args)
@@ -176,6 +187,9 @@ func TestJSON(t *testing.T) {
 		{"argument names first", []string{"-json", "-f", namesFile, "zed"}, []jsonGreeting{{"Hello", "zed"}, {"Hello", "ann"}, {"Hello", "bob"}}},
 		{"colour ignored", []string{"-json", "-c", "Drive"}, []jsonGreeting{{"Hello", "Drive"}}},
 		{"colour ignored with upper", []string{"-json", "-c", "-u", "Drive"}, []jsonGreeting{{"HELLO", "DRIVE"}}},
+		{"spanish", []string{"-json", "-es", "ana"}, []jsonGreeting{{"Hola", "ana"}}},
+		{"spanish custom g wins", []string{"-json", "-es", "-g", "Hi", "ana"}, []jsonGreeting{{"Hi", "ana"}}},
+		{"spanish upper", []string{"-json", "-es", "-u", "ana"}, []jsonGreeting{{"HOLA", "ANA"}}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			code, stdout, stderr := run(c.args)
@@ -297,6 +311,7 @@ func TestNamesFromFile(t *testing.T) {
 		{"argument names first", []string{"-f", names, "zed"}, "", "Hello, zed!\nHello, ann!\nHello, bob!"},
 		{"argument name also in file keeps its place", []string{"-f", names, "bob"}, "", "Hello, bob!\nHello, ann!"},
 		{"empty file greets the world", []string{"-f", write("empty.txt", "")}, "", "Hello, world!"},
+		{"spanish applies", []string{"-es", "-f", names}, "", "Hola, ann!\nHola, bob!"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			restore := setStdin(t, c.stdin)
