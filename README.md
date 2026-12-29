@@ -13,8 +13,8 @@ cd hello && go vet ./... && go test ./...
 
 ## Names
 
-Every distinct name given is greeted, one line each, in the order given. With
-no name, it greets the world as before. The flags apply to every name.
+By default, every distinct name given is greeted, one line each, in the order
+given. With no names, `world` is the default name. The flags apply to every name.
 
 ```console
 $ go run . -u ann bob
@@ -66,8 +66,7 @@ Hello, bob!
 
 A file that cannot be read is an error. A blank line is an empty name, and an
 empty name is an error. If the file has no names and no names are given on the
-command line, hello greets the world, just as it does when no names are given
-at all.
+command line, `world` is the default name.
 
 ## Flags
 
@@ -87,3 +86,4 @@ at all.
 | `-c` | Print each greeting line in green. hello writes the ANSI colour codes itself, so no colour library is used and `go.mod` lists no dependencies. Not applied to `-json` output, which stays plain. | off | `go run . -c Drive` prints `Hello, Drive!` in green |
 | `-json` | Print the greetings as a JSON array of objects with `greeting` and `name`, instead of lines. A single greeting is still an array, and `-max 0` prints `[]`, so the output is always valid JSON. The other flags apply as before. | off | `go run . -json Drive` prints `[{"greeting":"Hello","name":"Drive"}]` |
 | `-f file` | Read names from `file`, one per line, and greet them after any names given as arguments. `-f -` reads them from standard input. A file that cannot be read is an error. | none | `go run . -f names.txt` greets every name in `names.txt` |
+| `-x names` | Skip a comma-separated list of names before `-max` counts them. Names match exactly, including case and spaces. Empty entries are errors. If all names are skipped, there are no greetings (`[]` with `-json`). | none | `go run . -x bob ann bob cy` prints `Hello, ann!` and `Hello, cy!` |

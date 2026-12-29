@@ -52,6 +52,12 @@
 //		Read names from `file`, one per line. A `file` of "-" means
 //		standard input.
 //
+//	-x names
+//		Skip these comma-separated names before -max counts them.
+//		Names match exactly, including case and spaces. Empty entries
+//		are errors. If all names are skipped, print no greetings
+//		(or [] with -json).
+//
 //	-r
 //		Greet in reverse.
 //
@@ -71,7 +77,7 @@
 //	-json
 //		Print the greetings as JSON instead of lines.
 //
-// By default, hello greets the world.
+// If no names are supplied, hello uses world as the default name.
 // If names are specified, hello greets every name, one line each,
 // in the order given. A repeated name is greeted once, keeping the
 // first occurrence's position; names that differ only in letter case
@@ -122,6 +128,17 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	countFlag := fs.Int("n", 1, "Print the greeting `count` times")
 	maxFlag := fs.Int("max", 0, "Greet at most `count` names")
 	fileFlag := fs.String("f", "", "Read names from `file`, one per line; - means standard input")
+	var excluded map[string]bool
+	fs.Func("x", "Skip comma-separated `names` before -max counts them", func(value string) error {
+		excluded = make(map[string]bool)
+		for _, name := range strings.Split(value, ",") {
+			if name == "" {
+				return fmt.Errorf("invalid name %q", name)
+			}
+			excluded[name] = true
+		}
+		return nil
+	})
 	reverseFlag := fs.Bool("r", false, "Greet in reverse")
 	sortFlag := fs.Bool("s", false, "Greet the names in alphabetical order")
 	upperFlag := fs.Bool("u", false, "Greet in upper case")
@@ -213,9 +230,17 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	if len(names) == 0 {
 		names = []string{"world"}
 	}
+	// Filter after choosing the default name, so excluding every name
+	// leaves no greetings.
+	kept := names[:0]
+	for _, name := range names {
+		if !excluded[name] {
+			kept = append(kept, name)
+		}
+	}
 	// Drop repeated names before -max, so a name given more than once is
 	// greeted once and does not use up a -max slot.
-	names = uniqueNames(names)
+	names = uniqueNames(kept)
 	// Sort before -max, so the names -max keeps are the first in
 	// alphabetical order, not the first given.
 	if *sortFlag {

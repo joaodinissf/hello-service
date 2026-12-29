@@ -75,6 +75,13 @@ func TestGreeting(t *testing.T) {
 		{"repeated with count", []string{"-n", "2", "ada", "ada"}, "Hello, ada!\nHello, ada!"},
 		{"repeated with max", []string{"-max", "2", "ada", "ada", "bob"}, "Hello, ada!\nHello, bob!"},
 		{"repeated with sort", []string{"-s", "cat", "ann", "ann", "bob"}, "Hello, ann!\nHello, bob!\nHello, cat!"},
+		{"exclude repeated name", []string{"-x", "bob", "ann", "bob", "cy", "bob"}, "Hello, ann!\nHello, cy!"},
+		{"exclude exact names", []string{"-x", "bob, cy", "bob", "Bob", "cy", " cy"}, "Hello, Bob!\nHello, cy!"},
+		{"exclude before max", []string{"-x", "bob", "-max", "2", "bob", "cy", "ann"}, "Hello, cy!\nHello, ann!"},
+		{"exclude before sorted max", []string{"-x", "ann", "-s", "-max", "1", "cy", "ann", "bob"}, "Hello, bob!"},
+		{"exclude all", []string{"-x", "ann,bob", "ann", "bob"}, ""},
+		{"exclude default name", []string{"-x", "world"}, ""},
+		{"exclude absent name with default", []string{"-x", "bob"}, "Hello, world!"},
 		{"colour", []string{"-c", "Drive"}, "\x1b[32mHello, Drive!\x1b[0m"},
 		{"colour upper", []string{"-c", "-u", "Drive"}, "\x1b[32mHELLO, DRIVE!\x1b[0m"},
 		{"colour reverse", []string{"-c", "-r", "Drive"}, "\x1b[32molleH, evirD!\x1b[0m"},
@@ -292,6 +299,24 @@ func TestJSONEmptyName(t *testing.T) {
 	}
 }
 
+func TestExcludeAllJSON(t *testing.T) {
+	args := []string{"-json", "-x", "ann,bob", "ann", "bob"}
+	code, stdout, stderr := run(args)
+	if code != 0 || stdout != "[]\n" || stderr != "" {
+		t.Errorf("Run(%q): got (%d, %q, %q), want (0, %q, %q)", args, code, stdout, stderr, "[]\n", "")
+	}
+}
+
+func TestExcludeEmptyName(t *testing.T) {
+	for _, list := range []string{"", ",bob", "ann,,bob", "ann,"} {
+		args := []string{"-json", "-x", list, "ann"}
+		code, stdout, stderr := run(args)
+		if code != 2 || stdout != "" || !strings.Contains(stderr, `invalid name ""`) {
+			t.Errorf("Run(%q): got (%d, %q, %q), want exit code 2, empty stdout, and an invalid name error", args, code, stdout, stderr)
+		}
+	}
+}
+
 func TestEmptyName(t *testing.T) {
 	code, stdout, stderr := run([]string{""})
 	if code == 0 {
@@ -377,6 +402,8 @@ func TestNamesFromFile(t *testing.T) {
 		{"sort before max applies", []string{"-s", "-max", "2", "-f", unsorted}, "", "Hello, ann!\nHello, bob!"},
 		{"argument names first", []string{"-f", names, "zed"}, "", "Hello, zed!\nHello, ann!\nHello, bob!"},
 		{"argument name also in file keeps its place", []string{"-f", names, "bob"}, "", "Hello, bob!\nHello, ann!"},
+		{"exclude applies to arguments and file", []string{"-x", "bob", "-f", names, "bob", "zed"}, "", "Hello, zed!\nHello, ann!"},
+		{"exclude applies to standard input", []string{"-x", "cat", "-f", "-"}, "cat\ndog\n", "Hello, dog!"},
 		{"empty file greets the world", []string{"-f", write("empty.txt", "")}, "", "Hello, world!"},
 		{"spanish applies", []string{"-es", "-f", names}, "", "Hola, ann!\nHola, bob!"},
 		{"portuguese applies", []string{"-pt", "-f", names}, "", "Olá, ann!\nOlá, bob!"},
