@@ -48,6 +48,11 @@
 //		The names are taken in the order given, or in alphabetical
 //		order when -s is set.
 //
+//	-x names
+//		Do not greet the comma-separated list of names. Names are
+//		compared exactly and left out before -max limits them. An empty
+//		name in the list is an error.
+//
 //	-f file
 //		Read names from `file`, one per line. A `file` of "-" means
 //		standard input.
@@ -77,7 +82,10 @@
 // first occurrence's position; names that differ only in letter case
 // are different names. The -s flag greets them in alphabetical order
 // instead, sorting before -max limits them. The options apply to every
-// name.
+// name. The -x flag leaves out a comma-separated list of names, compared
+// exactly, before -max limits them. If every name is left out, hello greets
+// nothing rather than defaulting to the world. An empty name in the -x list
+// is an error.
 //
 // The -f flag reads names from a file as well, one per line; -f -
 // reads them from standard input. Argument names are greeted before
@@ -156,6 +164,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 	countFlag := fs.Int("n", 1, "Print the greeting `count` times")
 	maxFlag := fs.Int("max", 0, "Greet at most `count` names")
+	excludeFlag := fs.String("x", "", "Do not greet names in comma-separated `names`")
 	fileFlag := fs.String("f", "", "Read names from `file`, one per line; - means standard input")
 	reverseFlag := fs.Bool("r", false, "Greet in reverse")
 	sortFlag := fs.Bool("s", false, "Greet the names in alphabetical order")
@@ -187,6 +196,26 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
+	// An explicitly empty -x value contains an empty name, just as a leading,
+	// trailing or doubled comma does. Without -x, its empty default means that
+	// no names are excluded.
+	var excludedNames []string
+	excludeSet := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "x" {
+			excludeSet = true
+		}
+	})
+	if excludeSet {
+		excludedNames = strings.Split(*excludeFlag, ",")
+		for _, name := range excludedNames {
+			if name == "" {
+				logger.Printf("invalid name %q", name)
+				return 1
+			}
+		}
+	}
+
 	// Parse and validate the argument names.
 	names := fs.Args()
 	for _, name := range names {
@@ -212,9 +241,11 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	if len(names) == 0 {
 		names = []string{"world"}
 	}
-	// Drop repeated names before -max, so a name given more than once is
-	// greeted once and does not use up a -max slot.
+	// Drop repeated and excluded names before -max, so neither kind uses up a
+	// -max slot. The default world name is added first, so excluding every name
+	// (including an implicit world) leaves nobody to greet.
 	names = uniqueNames(names)
+	names = excludeNames(names, excludedNames)
 	// Sort before -max, so the names -max keeps are the first in
 	// alphabetical order, not the first given.
 	if *sortFlag {
@@ -356,6 +387,22 @@ func uniqueNames(names []string) []string {
 		unique = append(unique, name)
 	}
 	return unique
+}
+
+// excludeNames returns the names without those in excluded, keeping the
+// remaining names in their original order. Names are compared exactly.
+func excludeNames(names, excluded []string) []string {
+	omit := make(map[string]bool, len(excluded))
+	for _, name := range excluded {
+		omit[name] = true
+	}
+	kept := make([]string, 0, len(names))
+	for _, name := range names {
+		if !omit[name] {
+			kept = append(kept, name)
+		}
+	}
+	return kept
 }
 
 // readNames returns the names in the file named by path, one per line.
