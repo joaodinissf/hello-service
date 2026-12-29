@@ -98,6 +98,42 @@ import (
 	"golang.org/x/example/hello/reverse"
 )
 
+// language describes one language flag. The order of languages is significant:
+// each language is checked against the earlier ones from left to right, which
+// determines the reported pair when more than two language flags are set.
+type language struct {
+	flag     string
+	name     string
+	greeting string
+}
+
+var languages = []language{
+	{flag: "es", name: "Spanish", greeting: "Hola"},
+	{flag: "pt", name: "Portuguese", greeting: "Olá"},
+	{flag: "fr", name: "French", greeting: "Bonjour"},
+	{flag: "it", name: "Italian", greeting: "Ciao"},
+	{flag: "de", name: "German", greeting: "Hallo"},
+}
+
+// usage returns the help text for l, including all the other language flags.
+func (l language) usage() string {
+	others := make([]string, 0, len(languages)-1)
+	for _, other := range languages {
+		if other.flag != l.flag {
+			others = append(others, "-"+other.flag)
+		}
+	}
+	var list string
+	switch len(others) {
+	case 0:
+	case 1:
+		list = others[0]
+	default:
+		list = strings.Join(others[:len(others)-1], ", ") + " or " + others[len(others)-1]
+	}
+	return fmt.Sprintf(`Greet in %s: %q instead of "Hello"; -g wins if both are given; cannot be used with %s`, l.name, l.greeting, list)
+}
+
 // Run runs the hello command with the given arguments, not including the
 // program name. It writes greetings to stdout and errors and usage to stderr,
 // reads names from standard input when -f is "-", and returns the process exit
@@ -114,11 +150,10 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	greeting := fs.String("g", "Hello", "Greet with `greeting`")
-	spanishFlag := fs.Bool("es", false, `Greet in Spanish: "Hola" instead of "Hello"; -g wins if both are given; cannot be used with -pt, -fr, -it or -de`)
-	portugueseFlag := fs.Bool("pt", false, `Greet in Portuguese: "Olá" instead of "Hello"; -g wins if both are given; cannot be used with -es, -fr, -it or -de`)
-	frenchFlag := fs.Bool("fr", false, `Greet in French: "Bonjour" instead of "Hello"; -g wins if both are given; cannot be used with -es, -pt, -it or -de`)
-	italianFlag := fs.Bool("it", false, `Greet in Italian: "Ciao" instead of "Hello"; -g wins if both are given; cannot be used with -es, -pt, -fr or -de`)
-	germanFlag := fs.Bool("de", false, `Greet in German: "Hallo" instead of "Hello"; -g wins if both are given; cannot be used with -es, -pt, -fr or -it`)
+	languageFlags := make([]*bool, len(languages))
+	for i, language := range languages {
+		languageFlags[i] = fs.Bool(language.flag, false, language.usage())
+	}
 	countFlag := fs.Int("n", 1, "Print the greeting `count` times")
 	maxFlag := fs.Int("max", 0, "Greet at most `count` names")
 	fileFlag := fs.String("f", "", "Read names from `file`, one per line; - means standard input")
@@ -137,55 +172,19 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	// The language flags -es, -pt, -fr, -it and -de cannot be combined. The
-	// conflict is decided by the parsed values, not by whether the flags
-	// were mentioned, so an explicit -pt=false or -es=false does not count.
-	// It is an error whenever two are true, even when -g is also given:
-	// -g wins over a single language flag, not over the conflict. When
-	// -es and -pt are both set, including when several languages are set,
-	// the error is the original Spanish/Portuguese one. The pairs that
-	// involve -fr are checked next, so those errors are kept too; the
-	// pairs that involve -it are checked after them, and the pairs that
-	// involve -de are checked last, following the same pattern.
-	if *spanishFlag && *portugueseFlag {
-		logger.Printf("cannot use -pt with -es")
-		return 2
-	}
-	if *frenchFlag && *spanishFlag {
-		logger.Printf("cannot use -fr with -es")
-		return 2
-	}
-	if *frenchFlag && *portugueseFlag {
-		logger.Printf("cannot use -fr with -pt")
-		return 2
-	}
-	if *italianFlag && *spanishFlag {
-		logger.Printf("cannot use -it with -es")
-		return 2
-	}
-	if *italianFlag && *portugueseFlag {
-		logger.Printf("cannot use -it with -pt")
-		return 2
-	}
-	if *italianFlag && *frenchFlag {
-		logger.Printf("cannot use -it with -fr")
-		return 2
-	}
-	if *germanFlag && *spanishFlag {
-		logger.Printf("cannot use -de with -es")
-		return 2
-	}
-	if *germanFlag && *portugueseFlag {
-		logger.Printf("cannot use -de with -pt")
-		return 2
-	}
-	if *germanFlag && *frenchFlag {
-		logger.Printf("cannot use -de with -fr")
-		return 2
-	}
-	if *germanFlag && *italianFlag {
-		logger.Printf("cannot use -de with -it")
-		return 2
+	// The language flags cannot be combined. The conflict is decided by the
+	// parsed values, not by whether the flags were mentioned, so an explicit
+	// -pt=false or -es=false does not count. It is an error whenever two are
+	// true, even when -g is also given: -g wins over a single language flag,
+	// not over the conflict. Checking each language against the earlier ones
+	// preserves the established pair precedence when several are set.
+	for i := 1; i < len(languages); i++ {
+		for j := 0; j < i; j++ {
+			if *languageFlags[i] && *languageFlags[j] {
+				logger.Printf("cannot use -%s with -%s", languages[i].flag, languages[j].flag)
+				return 2
+			}
+		}
 	}
 
 	// Parse and validate the argument names.
@@ -221,25 +220,14 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	if *sortFlag {
 		sort.Strings(names)
 	}
-	// -es, -pt, -fr, -it and -de greet in Spanish, Portuguese, French,
-	// Italian and German, but an explicit -g wins over any one of them,
-	// whatever order the flags are given in. The language flags cannot be
-	// combined, which was checked above.
+	// A language flag selects its greeting, but an explicit -g wins over any
+	// one of them, whatever order the flags are given in. The language flags
+	// cannot be combined, which was checked above.
 	greet := *greeting
-	if *spanishFlag {
-		greet = "Hola"
-	}
-	if *portugueseFlag {
-		greet = "Olá"
-	}
-	if *frenchFlag {
-		greet = "Bonjour"
-	}
-	if *italianFlag {
-		greet = "Ciao"
-	}
-	if *germanFlag {
-		greet = "Hallo"
+	for i, language := range languages {
+		if *languageFlags[i] {
+			greet = language.greeting
+		}
 	}
 	fs.Visit(func(f *flag.Flag) {
 		if f.Name == "g" {

@@ -610,3 +610,42 @@ func TestGermanLanguageConflict(t *testing.T) {
 		})
 	}
 }
+
+// TestAllLanguageConflictPairs covers every pair of language flags in both
+// orders, with the exact error and exit code for each pair.
+func TestAllLanguageConflictPairs(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		first, second string
+		want          string
+	}{
+		{name: "spanish portuguese", first: "es", second: "pt", want: "hello: cannot use -pt with -es\n"},
+		{name: "spanish french", first: "es", second: "fr", want: "hello: cannot use -fr with -es\n"},
+		{name: "portuguese french", first: "pt", second: "fr", want: "hello: cannot use -fr with -pt\n"},
+		{name: "spanish italian", first: "es", second: "it", want: "hello: cannot use -it with -es\n"},
+		{name: "portuguese italian", first: "pt", second: "it", want: "hello: cannot use -it with -pt\n"},
+		{name: "french italian", first: "fr", second: "it", want: "hello: cannot use -it with -fr\n"},
+		{name: "spanish german", first: "es", second: "de", want: "hello: cannot use -de with -es\n"},
+		{name: "portuguese german", first: "pt", second: "de", want: "hello: cannot use -de with -pt\n"},
+		{name: "french german", first: "fr", second: "de", want: "hello: cannot use -de with -fr\n"},
+		{name: "italian german", first: "it", second: "de", want: "hello: cannot use -de with -it\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			for _, args := range [][]string{
+				{"-" + c.first, "-" + c.second, "ana"},
+				{"-" + c.second, "-" + c.first, "ana"},
+			} {
+				code, stdout, stderr := run(args)
+				if code != 2 {
+					t.Errorf("Run(%q): exit code %d, want 2", args, code)
+				}
+				if stdout != "" {
+					t.Errorf("Run(%q): stdout == %q, want empty", args, stdout)
+				}
+				if stderr != c.want {
+					t.Errorf("Run(%q): stderr == %q, want %q", args, stderr, c.want)
+				}
+			}
+		})
+	}
+}
