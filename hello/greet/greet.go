@@ -373,6 +373,7 @@ func uniqueNames(names []string) []string {
 // readNames returns the names in the file named by path, one per line.
 // A path of "-" means standard input. A trailing carriage return is dropped,
 // so a file with Windows line endings reads like one with Unix line endings.
+// A byte order mark at the very start is ignored; one anywhere else is kept.
 // The path "" means no file was given and no names are read.
 func readNames(path string) ([]string, error) {
 	if path == "" {
@@ -391,8 +392,14 @@ func readNames(path string) ([]string, error) {
 	}
 	var names []string
 	sc := bufio.NewScanner(r)
+	firstLine := true
 	for sc.Scan() {
-		names = append(names, strings.TrimSuffix(sc.Text(), "\r"))
+		name := strings.TrimSuffix(sc.Text(), "\r")
+		if firstLine {
+			name = strings.TrimPrefix(name, "\uFEFF")
+			firstLine = false
+		}
+		names = append(names, name)
 	}
 	if err := sc.Err(); err != nil {
 		return nil, err
