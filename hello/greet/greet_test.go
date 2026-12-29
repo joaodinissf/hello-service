@@ -223,6 +223,10 @@ func TestJSON(t *testing.T) {
 	if err := os.WriteFile(namesFile, []byte("ann\nbob\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	bomNamesFile := filepath.Join(filepath.Dir(namesFile), "bom-names.txt")
+	if err := os.WriteFile(bomNamesFile, []byte("\uFEFFann\nbob\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range []struct {
 		name string
 		args []string
@@ -252,6 +256,7 @@ func TestJSON(t *testing.T) {
 		{"repeated with count", []string{"-json", "-n", "2", "ada", "ada"}, []jsonGreeting{{"Hello", "ada"}, {"Hello", "ada"}}},
 		{"repeated with max", []string{"-json", "-max", "2", "ada", "ada", "bob"}, []jsonGreeting{{"Hello", "ada"}, {"Hello", "bob"}}},
 		{"file", []string{"-json", "-f", namesFile}, []jsonGreeting{{"Hello", "ann"}, {"Hello", "bob"}}},
+		{"file with byte order mark", []string{"-json", "-f", bomNamesFile}, []jsonGreeting{{"Hello", "ann"}, {"Hello", "bob"}}},
 		{"argument names first", []string{"-json", "-f", namesFile, "zed"}, []jsonGreeting{{"Hello", "zed"}, {"Hello", "ann"}, {"Hello", "bob"}}},
 		{"colour ignored", []string{"-json", "-c", "Drive"}, []jsonGreeting{{"Hello", "Drive"}}},
 		{"colour ignored with upper", []string{"-json", "-c", "-u", "Drive"}, []jsonGreeting{{"HELLO", "DRIVE"}}},
@@ -401,7 +406,12 @@ func TestNamesFromFile(t *testing.T) {
 		{"file", []string{"-f", names}, "", "Hello, ann!\nHello, bob!"},
 		{"file without final newline", []string{"-f", write("nonl.txt", "ann\nbob")}, "", "Hello, ann!\nHello, bob!"},
 		{"file with windows line endings", []string{"-f", write("crlf.txt", "ann\r\nbob\r\n")}, "", "Hello, ann!\nHello, bob!"},
+		{"file with byte order mark", []string{"-f", write("bom.txt", "\uFEFFann\r\nbob\r\n")}, "", "Hello, ann!\nHello, bob!"},
+		{"file byte order mark deduplicates argument", []string{"-f", write("bom-repeat.txt", "\uFEFFann\n"), "ann"}, "", "Hello, ann!"},
+		{"file keeps byte order marks elsewhere", []string{"-f", write("bom-elsewhere.txt", "ann\uFEFF\n\uFEFFbob\n")}, "", "Hello, ann\uFEFF!\nHello, \uFEFFbob!"},
 		{"standard input", []string{"-f", "-"}, "cat\ndog\n", "Hello, cat!\nHello, dog!"},
+		{"standard input with byte order mark", []string{"-f", "-"}, "\uFEFFann\nbob\n", "Hello, ann!\nHello, bob!"},
+		{"standard input keeps byte order marks elsewhere", []string{"-f", "-"}, "ann\uFEFF\n\uFEFFbob\n", "Hello, ann\uFEFF!\nHello, \uFEFFbob!"},
 		{"upper applies", []string{"-u", "-f", names}, "", "HELLO, ANN!\nHELLO, BOB!"},
 		{"reverse applies", []string{"-r", "-f", names}, "", "olleH, nna!\nolleH, bob!"},
 		{"count applies", []string{"-n", "2", "-f", write("one.txt", "ada\n")}, "", "Hello, ada!\nHello, ada!"},
@@ -464,6 +474,38 @@ func TestEmptyNameInFile(t *testing.T) {
 	}
 	if !strings.Contains(stderr, `invalid name ""`) {
 		t.Errorf("Run(-f %s) stderr == %q, want error containing %q", path, stderr, `invalid name ""`)
+	}
+}
+
+func TestByteOrderMarkOnly(t *testing.T) {
+	// Removing the mark leaves an empty first name, which is an error just
+	// like any other blank line in a names file.
+	path := filepath.Join(t.TempDir(), "bom-only.txt")
+	if err := os.WriteFile(path, []byte("\uFEFF"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name  string
+		args  []string
+		stdin string
+	}{
+		{"file", []string{"-f", path}, ""},
+		{"standard input", []string{"-f", "-"}, "\uFEFF"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			restore := setStdin(t, c.stdin)
+			defer restore()
+			code, stdout, stderr := run(c.args)
+			if code == 0 {
+				t.Fatalf("Run(%q) succeeded, want error\n%s", c.args, stdout+stderr)
+			}
+			if stdout != "" {
+				t.Errorf("Run(%q): stdout == %q, want empty", c.args, stdout)
+			}
+			if !strings.Contains(stderr, `invalid name ""`) {
+				t.Errorf("Run(%q) stderr == %q, want error containing %q", c.args, stderr, `invalid name ""`)
+			}
+		})
 	}
 }
 

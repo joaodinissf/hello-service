@@ -408,7 +408,9 @@ func excludeNames(names, excluded []string) []string {
 // readNames returns the names in the file named by path, one per line.
 // A path of "-" means standard input. A trailing carriage return is dropped,
 // so a file with Windows line endings reads like one with Unix line endings.
-// The path "" means no file was given and no names are read.
+// A UTF-8 byte order mark at the start of the input is ignored; one anywhere
+// else is kept as part of the name. The path "" means no file was given and no
+// names are read.
 func readNames(path string) ([]string, error) {
 	if path == "" {
 		return nil, nil
@@ -426,8 +428,14 @@ func readNames(path string) ([]string, error) {
 	}
 	var names []string
 	sc := bufio.NewScanner(r)
+	firstLine := true
 	for sc.Scan() {
-		names = append(names, strings.TrimSuffix(sc.Text(), "\r"))
+		name := sc.Text()
+		if firstLine {
+			name = strings.TrimPrefix(name, "\uFEFF")
+			firstLine = false
+		}
+		names = append(names, strings.TrimSuffix(name, "\r"))
 	}
 	if err := sc.Err(); err != nil {
 		return nil, err
