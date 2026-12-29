@@ -67,6 +67,16 @@ func TestGreeting(t *testing.T) {
 		{"max above number of names", []string{"-max", "3", "ann", "bob"}, "Hello, ann!\nHello, bob!"},
 		{"max zero", []string{"-max", "0", "ann", "bob"}, ""},
 		{"max with other flags", []string{"-max", "1", "-u", "ann", "bob"}, "HELLO, ANN!"},
+		{"exclude", []string{"-x", "bob", "ann", "bob", "cy"}, "Hello, ann!\nHello, cy!"},
+		{"exclude comma-separated", []string{"-x", "bob,cat", "ann", "bob", "cat", "cy"}, "Hello, ann!\nHello, cy!"},
+		{"exclude repeated list names", []string{"-x", "bob,bob", "ann", "bob", "cy"}, "Hello, ann!\nHello, cy!"},
+		{"exclude case differs", []string{"-x", "Ada", "Ada", "ada"}, "Hello, ada!"},
+		{"exclude does not trim", []string{"-x", " ann", "ann", " ann"}, "Hello, ann!"},
+		{"exclude before max", []string{"-max", "2", "-x", "ann", "ann", "bob", "cat"}, "Hello, bob!\nHello, cat!"},
+		{"exclude before sorted max", []string{"-s", "-max", "2", "-x", "ann", "cat", "ann", "bob"}, "Hello, bob!\nHello, cat!"},
+		{"exclude all", []string{"-x", "ann,bob", "ann", "bob"}, ""},
+		{"exclude default world", []string{"-x", "world"}, ""},
+		{"exclude other name keeps default world", []string{"-x", "bob"}, "Hello, world!"},
 		{"at sign name", []string{"@joaodinissf"}, "Hello, @joaodinissf!"},
 		{"hash name", []string{"#1"}, "Hello, #1!"},
 		{"repeated", []string{"ada", "ada"}, "Hello, ada!"},
@@ -233,6 +243,8 @@ func TestJSON(t *testing.T) {
 		{"max", []string{"-json", "-max", "2", "ann", "bob", "cat"}, []jsonGreeting{{"Hello", "ann"}, {"Hello", "bob"}}},
 		{"max zero", []string{"-json", "-max", "0", "ann", "bob"}, []jsonGreeting{}},
 		{"max with other flags", []string{"-json", "-max", "1", "-u", "ann", "bob"}, []jsonGreeting{{"HELLO", "ANN"}}},
+		{"exclude", []string{"-json", "-x", "bob", "ann", "bob", "cy"}, []jsonGreeting{{"Hello", "ann"}, {"Hello", "cy"}}},
+		{"exclude before max", []string{"-json", "-max", "2", "-x", "ann", "ann", "bob", "cat"}, []jsonGreeting{{"Hello", "bob"}, {"Hello", "cat"}}},
 		{"repeated", []string{"-json", "ada", "ada"}, []jsonGreeting{{"Hello", "ada"}}},
 		{"repeated keeps first position", []string{"-json", "bob", "ann", "bob"}, []jsonGreeting{{"Hello", "bob"}, {"Hello", "ann"}}},
 		{"repeated case differs", []string{"-json", "Ada", "ada"}, []jsonGreeting{{"Hello", "Ada"}, {"Hello", "ada"}}},
@@ -277,6 +289,16 @@ func TestJSON(t *testing.T) {
 	}
 }
 
+func TestJSONAllNamesExcluded(t *testing.T) {
+	code, stdout, stderr := run([]string{"-json", "-x", "ann,bob", "ann", "bob"})
+	if code != 0 {
+		t.Fatalf("Run(-json -x ann,bob ann bob): exit code %d, want 0\nstderr: %s", code, stderr)
+	}
+	if stdout != "[]\n" {
+		t.Errorf("Run(-json -x ann,bob ann bob): stdout == %q, want %q", stdout, "[]\n")
+	}
+}
+
 func TestJSONEmptyName(t *testing.T) {
 	// An empty name is refused before any JSON is produced, so the error
 	// goes to stderr and stdout stays empty.
@@ -309,6 +331,33 @@ func TestEmptyNameAmongNames(t *testing.T) {
 	}
 	if !strings.Contains(stderr, `invalid name ""`) {
 		t.Errorf("Run(ann \"\" bob) stderr == %q, want error containing %q", stderr, `invalid name ""`)
+	}
+}
+
+func TestEmptyNameInExcludeList(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		args []string
+	}{
+		{"empty value", []string{"-x", "", "ann"}},
+		{"empty equals value", []string{"-x=", "ann"}},
+		{"only empty items", []string{"-x", ",", "ann"}},
+		{"leading empty item", []string{"-x", ",bob", "ann"}},
+		{"trailing empty item", []string{"-x", "bob,", "ann"}},
+		{"middle empty item", []string{"-x", "bob,,cy", "ann"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			code, stdout, stderr := run(c.args)
+			if code == 0 {
+				t.Fatalf("Run(%q) succeeded, want error\n%s", c.args, stdout+stderr)
+			}
+			if stdout != "" {
+				t.Errorf("Run(%q): stdout == %q, want empty", c.args, stdout)
+			}
+			if !strings.Contains(stderr, `invalid name ""`) {
+				t.Errorf("Run(%q): stderr == %q, want error containing %q", c.args, stderr, `invalid name ""`)
+			}
+		})
 	}
 }
 
@@ -377,6 +426,9 @@ func TestNamesFromFile(t *testing.T) {
 		{"sort before max applies", []string{"-s", "-max", "2", "-f", unsorted}, "", "Hello, ann!\nHello, bob!"},
 		{"argument names first", []string{"-f", names, "zed"}, "", "Hello, zed!\nHello, ann!\nHello, bob!"},
 		{"argument name also in file keeps its place", []string{"-f", names, "bob"}, "", "Hello, bob!\nHello, ann!"},
+		{"exclude applies to file", []string{"-x", "ann", "-f", names}, "", "Hello, bob!"},
+		{"exclude applies to arguments and file", []string{"-x", "zed,bob", "-f", names, "zed"}, "", "Hello, ann!"},
+		{"exclude all file names greets nothing", []string{"-x", "ann,bob", "-f", names}, "", ""},
 		{"empty file greets the world", []string{"-f", write("empty.txt", "")}, "", "Hello, world!"},
 		{"spanish applies", []string{"-es", "-f", names}, "", "Hola, ann!\nHola, bob!"},
 		{"portuguese applies", []string{"-pt", "-f", names}, "", "Olá, ann!\nOlá, bob!"},

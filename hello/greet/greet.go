@@ -52,6 +52,11 @@
 //		Read names from `file`, one per line. A `file` of "-" means
 //		standard input.
 //
+//	-x names
+//		Leave out the names in the comma-separated list. Names are
+//		compared exactly and left out before -max limits them. An empty
+//		name in the list is an error.
+//
 //	-r
 //		Greet in reverse.
 //
@@ -81,7 +86,9 @@
 //
 // The -f flag reads names from a file as well, one per line; -f -
 // reads them from standard input. Argument names are greeted before
-// file names.
+// file names. The -x flag leaves out names from a comma-separated list,
+// before -max limits them. If every name is left out, hello greets nothing
+// rather than greeting the world.
 package greet
 
 import (
@@ -122,6 +129,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	countFlag := fs.Int("n", 1, "Print the greeting `count` times")
 	maxFlag := fs.Int("max", 0, "Greet at most `count` names")
 	fileFlag := fs.String("f", "", "Read names from `file`, one per line; - means standard input")
+	excludeFlag := fs.String("x", "", "Leave out comma-separated `names`")
 	reverseFlag := fs.Bool("r", false, "Greet in reverse")
 	sortFlag := fs.Bool("s", false, "Greet the names in alphabetical order")
 	upperFlag := fs.Bool("u", false, "Greet in upper case")
@@ -188,6 +196,27 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
+	// An explicitly empty -x value, or an empty item in its comma-separated
+	// list, is an empty name and therefore an error. Without -x there are no
+	// exclusions; the flag's empty default must not be treated as a list.
+	var excluded map[string]bool
+	excludeSet := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "x" {
+			excludeSet = true
+		}
+	})
+	if excludeSet {
+		excluded = make(map[string]bool)
+		for _, name := range strings.Split(*excludeFlag, ",") {
+			if name == "" {
+				logger.Printf("invalid name %q", name)
+				return 1
+			}
+			excluded[name] = true
+		}
+	}
+
 	// Parse and validate the argument names.
 	names := fs.Args()
 	for _, name := range names {
@@ -212,6 +241,18 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	names = append(names, fileNames...)
 	if len(names) == 0 {
 		names = []string{"world"}
+	}
+	// Leave out excluded names before -max, so they do not use up a slot.
+	// The world default has already been chosen, so excluding every name
+	// leaves nothing to greet rather than restoring the default.
+	if len(excluded) > 0 {
+		kept := make([]string, 0, len(names))
+		for _, name := range names {
+			if !excluded[name] {
+				kept = append(kept, name)
+			}
+		}
+		names = kept
 	}
 	// Drop repeated names before -max, so a name given more than once is
 	// greeted once and does not use up a -max slot.
